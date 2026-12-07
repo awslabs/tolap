@@ -48,6 +48,9 @@ public static class SqlQueryReferences
     public const string UnsupportedReasonPrefix =
         "query uses a construct the pre-execution check cannot resolve: ";
 
+    /// <summary>The construct named when a table or alias is used as a value (<c>p</c>, <c>ROW(p.*)</c>).</summary>
+    public const string WholeRowConstruct = "whole-row reference";
+
     /// <summary>The reason given when a supplied object name and the query's one table differ.</summary>
     public const string ObjectMismatchReason = "object name does not match the table the query reads";
 
@@ -1497,20 +1500,25 @@ public static class SqlQueryReferences
                     i = Bare(i, start, end, scope, ends, inWindow);
                     continue;
                 }
+                if (lastPart.IsPunct('*'))
+                {
+                    // t.* is expanded into columns only as a whole select-list entry
+                    // (see CheckSelectList). Anywhere else -- ROW(t.*), f(t.*),
+                    // (t.*)::text -- it is the row as one composite value, whose fields
+                    // the post-execution pipeline cannot see into.
+                    throw new UnsupportedException(WholeRowConstruct);
+                }
+                if (scope.ByName.ContainsKey(string.Join(".", parts.Select(p => p.Fold))))
+                {
+                    throw new UnsupportedException(WholeRowConstruct); // schema.table used as a value
+                }
                 var qualifier = string.Join(".", parts.Take(parts.Count - 1).Select(p => p.Fold));
                 if (!scope.ByName.TryGetValue(qualifier, out var r))
                 {
                     throw new UnsupportedException("unresolved qualifier");
                 }
-                if (lastPart.IsPunct('*'))
-                {
-                    CheckStar(r);
-                }
-                else
-                {
-                    CheckColumn(r, lastPart.Text);
-                    ends.Add(j);
-                }
+                CheckColumn(r, lastPart.Text);
+                ends.Add(j);
                 i = j + 1;
             }
         }
@@ -1664,6 +1672,13 @@ public static class SqlQueryReferences
                 {
                     return i + 1;
                 }
+            }
+            if (scope.ByName.ContainsKey(tok.Fold))
+            {
+                // A table's name or alias used as a value is PostgreSQL's whole-row
+                // reference: p, p::text, row_to_json(p). The row comes back as one value
+                // under one key, so hidden and masked fields inside it would be returned.
+                throw new UnsupportedException(WholeRowConstruct);
             }
             CheckBare(tok.Text, scope);
             if (!(tok.Kind == TokKind.Word && PrefixOperators.Contains(tok.Upper)))
@@ -1831,6 +1846,12 @@ public static class SqlQueryReferences
                     }
                     continue;
                 }
+                var starRef = QualifiedStar(a, b, scope);
+                if (starRef is not null)
+                {
+                    CheckStar(starRef);
+                    continue;
+                }
                 var (exprEnd, alias) = EntryAlias(a, b);
                 if (alias is not null && exprEnd == b - 1)
                 {
@@ -1841,6 +1862,29 @@ public static class SqlQueryReferences
                 }
                 Walk(a, exprEnd, scope);
             }
+        }
+
+        // The table of a select-list entry that is exactly t.*, else null.
+        private Ref? QualifiedStar(int a, int b, Scope scope)
+        {
+            if (b - a < 3 || (b - a) % 2 == 0 || !_toks[b - 1].IsPunct('*'))
+            {
+                return null;
+            }
+            var names = new List<string>();
+            for (var k = a; k < b - 1; k += 2)
+            {
+                if (!_toks[k].IsIdent || !_toks[k + 1].IsPunct('.'))
+                {
+                    return null;
+                }
+                names.Add(_toks[k].Fold);
+            }
+            if (!scope.ByName.TryGetValue(string.Join(".", names), out var r))
+            {
+                throw new UnsupportedException("unresolved qualifier");
+            }
+            return r;
         }
 
         private HashSet<string> SelectAliases(int start, int end)

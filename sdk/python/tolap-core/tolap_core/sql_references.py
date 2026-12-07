@@ -50,6 +50,9 @@ FIELD_DENIAL_REASON = "query references fields you do not have permission to acc
 UNSUPPORTED_REASON_PREFIX = "query uses a construct the pre-execution check cannot resolve: "
 """Prefix of the reason given when the query uses a construct the check refuses."""
 
+WHOLE_ROW_CONSTRUCT = "whole-row reference"
+"""The construct named when a table or alias is used as a value (``p``, ``ROW(p.*)``)."""
+
 OBJECT_MISMATCH_REASON = "object name does not match the table the query reads"
 """The reason given when a supplied object name and the query's one table differ."""
 
@@ -984,12 +987,18 @@ class _Analysis:
                 in_window = bool(brackets) and brackets[-1] in windows
                 i = self._bare(i, start, end, scope, ends, windows, in_window)
                 continue
+            if parts[-1].is_punct("*"):
+                # t.* is expanded into columns only as a whole select-list entry
+                # (see _check_select_list). Anywhere else -- ROW(t.*), f(t.*),
+                # (t.*)::text -- it is the row as one composite value, whose fields
+                # the post-execution pipeline cannot see into.
+                raise _Unsupported(WHOLE_ROW_CONSTRUCT)
+            if ".".join(p.fold for p in parts) in scope.by_name:
+                raise _Unsupported(WHOLE_ROW_CONSTRUCT)  # schema.table used as a value
             qualifier = ".".join(p.fold for p in parts[:-1])
             ref = scope.by_name.get(qualifier)
             if ref is None:
                 raise _Unsupported("unresolved qualifier")
-            if parts[-1].is_punct("*"):
-                self._check_star(ref)
             else:
                 self._check_column(ref, parts[-1].text)
                 ends.add(j)
@@ -1116,6 +1125,11 @@ class _Analysis:
                 return i + 1  # an array constructor: ARRAY[1, 2]
             if word == "GROUPING" and following is not None and following.is_word("SETS"):
                 return i + 1
+        if tok.fold in scope.by_name:
+            # A table's name or alias used as a value is PostgreSQL's whole-row
+            # reference: p, p::text, row_to_json(p). The row comes back as one value
+            # under one key, so hidden and masked fields inside it would be returned.
+            raise _Unsupported(WHOLE_ROW_CONSTRUCT)
         self._check_bare(tok.text, scope)
         if not (tok.kind == "word" and tok.upper in _PREFIX_OPERATORS):
             ends.add(i)
@@ -1246,6 +1260,10 @@ class _Analysis:
                 for ref in scope.refs:
                     self._check_star(ref)
                 continue
+            star_ref = self._qualified_star(a, b, scope)
+            if star_ref is not None:
+                self._check_star(star_ref)
+                continue
             expr_end, alias = self._entry_alias(a, b)
             if alias is not None and expr_end == b - 1:
                 # An alias without AS cannot be told from an unknown prefix operator
@@ -1253,6 +1271,20 @@ class _Analysis:
                 # hidden column. An allow-list is not applied: the alias is not read.
                 self._check_hidden(alias.text, scope)
             self._walk(a, expr_end, scope)
+
+    def _qualified_star(self, a: int, b: int, scope: _Scope) -> _Ref | None:
+        """The table of a select-list entry that is exactly ``t.*``, else None."""
+        toks = self.toks
+        if b - a < 3 or (b - a) % 2 == 0 or not toks[b - 1].is_punct("*"):
+            return None
+        for k in range(a, b - 1, 2):
+            if not toks[k].is_ident or not toks[k + 1].is_punct("."):
+                return None
+        qualifier = ".".join(toks[k].fold for k in range(a, b - 1, 2))
+        ref = scope.by_name.get(qualifier)
+        if ref is None:
+            raise _Unsupported("unresolved qualifier")
+        return ref
 
     def _select_aliases(self, start: int, end: int) -> set[str]:
         aliases: set[str] = set()

@@ -325,6 +325,13 @@ name is checked in addition to those tables, not in place of them, and a single-
 must read the object it names. A query the check cannot resolve, including one using an
 identifier or literal form the check does not model, is refused, not passed through.
 
+A **whole-row reference** MUST be refused (`whole-row reference`). That is a table's name or
+alias used as a value (`p`, `p::text`, `CAST(p AS text)`, `row_to_json(p)`, `(p).ssn`) or a
+`t.*` anywhere but as a whole select-list entry (`ROW(p.*)`, `(p.*)::text`, `count(p.*)`).
+PostgreSQL returns such a row as one value under one key, so the post-execution pipeline,
+which removes and masks fields by key, cannot reach the fields inside it. `t.*` as a whole
+select-list entry is still allowed: the engine expands it into one key per column.
+
 In `postOnly` an SDK MUST report **every** row filter as unpushed, not merely the ones it
 could not express: none of them reached the database, and a caller checking whether filters
 were pushed before executing a large query would otherwise be told they were.
