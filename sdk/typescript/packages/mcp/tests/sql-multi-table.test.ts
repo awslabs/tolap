@@ -24,7 +24,7 @@ const FIXTURE_PATH = path.resolve(
 );
 
 /** Asserted so that a dropped case fails the suite rather than shrinking it quietly. */
-const EXPECTED_CASE_COUNT = 343;
+const EXPECTED_CASE_COUNT = 363;
 
 const SIGNING_KEY = "sql-multi-table-signing-key";
 

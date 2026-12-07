@@ -41,6 +41,9 @@ export const UNSUPPORTED_REASON_PREFIX =
   "query uses a construct the pre-execution check cannot resolve: ";
 
 /** The reason given when a supplied object name and the query's one table differ. */
+/** The construct named when a table or alias is used as a value (`p`, `ROW(p.*)`). */
+export const WHOLE_ROW_CONSTRUCT = "whole-row reference";
+
 export const OBJECT_MISMATCH_REASON = "object name does not match the table the query reads";
 
 // Derived tables nest; each level recurses once. Real queries stay far below this.
@@ -1040,18 +1043,24 @@ class Analysis {
         i = this.bare(i, start, end, scope, ends, inWindow);
         continue;
       }
+      if (lastPart.isPunct("*")) {
+        // t.* is expanded into columns only as a whole select-list entry
+        // (see checkSelectList). Anywhere else -- ROW(t.*), f(t.*),
+        // (t.*)::text -- it is the row as one composite value, whose fields
+        // the post-execution pipeline cannot see into.
+        throw new Unsupported(WHOLE_ROW_CONSTRUCT);
+      }
+      if (scope.byName.has(parts.map((p) => p.fold).join("."))) {
+        throw new Unsupported(WHOLE_ROW_CONSTRUCT); // schema.table used as a value
+      }
       const qualifier = parts
         .slice(0, -1)
         .map((p) => p.fold)
         .join(".");
       const ref = scope.byName.get(qualifier);
       if (ref === undefined) throw new Unsupported("unresolved qualifier");
-      if (lastPart.isPunct("*")) {
-        this.checkStar(ref);
-      } else {
-        this.checkColumn(ref, lastPart.text);
-        ends.add(j);
-      }
+      this.checkColumn(ref, lastPart.text);
+      ends.add(j);
       i = j + 1;
     }
   }
@@ -1197,6 +1206,12 @@ class Analysis {
       if (word === "GROUPING" && following !== undefined && following.isWord("SETS")) {
         return i + 1;
       }
+    }
+    if (scope.byName.has(tok.fold)) {
+      // A table's name or alias used as a value is PostgreSQL's whole-row
+      // reference: p, p::text, row_to_json(p). The row comes back as one value
+      // under one key, so hidden and masked fields inside it would be returned.
+      throw new Unsupported(WHOLE_ROW_CONSTRUCT);
     }
     this.checkBare(tok.text, scope);
     if (!(tok.kind === "word" && PREFIX_OPERATORS.has(tok.upper))) ends.add(i);
@@ -1352,6 +1367,11 @@ class Analysis {
         for (const ref of scope.refs) this.checkStar(ref);
         continue;
       }
+      const starRef = this.qualifiedStar(a, b, scope);
+      if (starRef !== undefined) {
+        this.checkStar(starRef);
+        continue;
+      }
       const [exprEnd, alias] = this.entryAlias(a, b);
       if (alias !== undefined && exprEnd === b - 1) {
         // An alias without AS cannot be told from an unknown prefix operator
@@ -1361,6 +1381,20 @@ class Analysis {
       }
       this.walk(a, exprEnd, scope);
     }
+  }
+
+  /** The table of a select-list entry that is exactly `t.*`, else undefined. */
+  private qualifiedStar(a: number, b: number, scope: Scope): Ref | undefined {
+    const toks = this.toks;
+    if (b - a < 3 || (b - a) % 2 === 0 || !toks[b - 1]!.isPunct("*")) return undefined;
+    const names: string[] = [];
+    for (let k = a; k < b - 1; k += 2) {
+      if (!toks[k]!.isIdent || !toks[k + 1]!.isPunct(".")) return undefined;
+      names.push(toks[k]!.fold);
+    }
+    const ref = scope.byName.get(names.join("."));
+    if (ref === undefined) throw new Unsupported("unresolved qualifier");
+    return ref;
   }
 
   private selectAliases(start: number, end: number): Set<string> {

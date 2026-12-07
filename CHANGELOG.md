@@ -14,6 +14,16 @@ All notable changes to TOLAP are documented in this file. The format follows
 ### Changed
 - Every GitHub Action is pinned to a commit SHA, kept current by Dependabot.
 
+### Security
+- The SQL pre-check refuses PostgreSQL whole-row references: a table's name or alias
+  used as a value (`p::text`, `row_to_json(p)`, `(p).ssn`), and `t.*` anywhere except as
+  a whole select-list entry (`ROW(p.*)`). The database returned these rows as a single
+  value under a single key, so the post-execution pipeline could not strip
+  `hiddenFields` or apply `maskedFields` inside them, and the fields were returned in
+  clear text. Refused queries get the reason
+  `query uses a construct the pre-execution check cannot resolve: whole-row reference`.
+  `SELECT t.*` and `SELECT *` are unchanged. Applies to all three SDKs.
+
 ## 1.2.0 — 2026-09-29
 
 Per-identity tool gating, and security fixes to the SQL pre-check and to how field and
