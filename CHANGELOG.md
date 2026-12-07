@@ -6,6 +6,14 @@ All notable changes to TOLAP are documented in this file. The format follows
 
 ## Unreleased
 
+## 1.2.1 — 2026-12-07
+
+A security fix to the SQL pre-check. Upgrade every wrapper that runs SQL against
+PostgreSQL: versions up to and including 1.2.0 return `hiddenFields` and `maskedFields` in
+clear text for a query that uses a whole-row reference (see Security below).
+
+The schema stays at **v1.0**. No policy changes are needed.
+
 ### Added
 - A publish workflow (`.github/workflows/publish.yml`) for PyPI and npm, with NuGet
   opt-in. PyPI uses trusted publishing, npm publishes with provenance, and every upload
