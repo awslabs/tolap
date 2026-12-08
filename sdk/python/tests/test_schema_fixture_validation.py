@@ -85,6 +85,10 @@ FIXTURES_NO_SCHEMA_DESCRIBES = frozenset(
         # secretKey/payload/canonicalPayload/expectedSignature -- a guard worth keeping intact
         # rather than special-casing for a file that is a rules table, not an answer.
         "canonical-form/number-and-timestamp-forms.json",
+        # The SQL pre-check's function allow-list: a list of names, consumed by a parity test
+        # in each SDK. It carries no policy and no envelope, so nothing in schema/v1.0/
+        # describes it.
+        "enforcement/sql-allowed-functions.json",
     }
 )
 

@@ -212,6 +212,49 @@ public sealed class SqlQueryRewriter : ISqlQueryRewriter
     private const string NameChar =
         @"[^\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f" + NonAsciiSpaces + "]";
     private const string NamePart = @"(?:""[^""]+""|" + NameChar + "+)";
+    // Functions whose arguments use FROM as syntax -- EXTRACT(YEAR FROM d), SUBSTRING(s FROM 2),
+    // TRIM(LEADING 'x' FROM s), OVERLAY(s PLACING 'x' FROM 2) -- so a FROM inside them names no
+    // table.
+    private static readonly Regex FromFunctionPattern = new(
+        @"(?<![A-Za-z0-9_$])(?:EXTRACT|SUBSTRING|TRIM|OVERLAY|POSITION)[ \t\n\r\f\v]*\(",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // The query with the arguments of FROM-taking functions blanked, same length. Quotes are
+    // respected, so a parenthesis inside a string or quoted name does not end the call early.
+    private static string MaskFromFunctions(string query)
+    {
+        var chars = query.ToCharArray();
+        var pos = 0;
+        while (true)
+        {
+            var match = FromFunctionPattern.Match(query, pos);
+            if (!match.Success)
+                return new string(chars);
+            var depth = 1;
+            var i = match.Index + match.Length;
+            char? quote = null;
+            while (i < query.Length && depth > 0)
+            {
+                var ch = query[i];
+                if (quote is not null)
+                {
+                    if (ch == quote)
+                        quote = null;
+                }
+                else if (ch is '\'' or '"' or '`')
+                    quote = ch;
+                else if (ch == '(')
+                    depth++;
+                else if (ch == ')')
+                    depth--;
+                if (depth > 0)
+                    chars[i] = ' ';
+                i++;
+            }
+            pos = i;
+        }
+    }
+
     private static readonly Regex FromTablePattern = new(
         "(?<!" + NameChar + ")FROM"
         + @"[\t\n\v\f\r " + NonAsciiSpaces + "]+"
@@ -894,7 +937,8 @@ public sealed class SqlQueryRewriter : ISqlQueryRewriter
         if (string.IsNullOrWhiteSpace(query))
             return null;
 
-        var match = FromTablePattern.Match(query);
+        // A table name never falls inside a masked span, so the match reads the same in both.
+        var match = FromTablePattern.Match(MaskFromFunctions(query));
         if (!match.Success)
             return null;
 

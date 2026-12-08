@@ -51,6 +51,15 @@ public static class SqlQueryReferences
     /// <summary>The construct named when a table or alias is used as a value (<c>p</c>, <c>ROW(p.*)</c>).</summary>
     public const string WholeRowConstruct = "whole-row reference";
 
+    /// <summary>The construct named when a query calls a function the check does not allow.</summary>
+    public const string FunctionConstruct = "function not on the allowed list";
+
+    /// <summary>The construct named for <c>ORDER BY 4</c> or <c>GROUP BY 4</c> over <c>SELECT *</c>.</summary>
+    public const string PositionConstruct = "column position behind a star";
+
+    /// <summary>The construct named when a masked column is aliased, wrapped, compared or sorted on.</summary>
+    public const string MaskedConstruct = "masked field outside a plain column";
+
     /// <summary>The reason given when a supplied object name and the query's one table differ.</summary>
     public const string ObjectMismatchReason = "object name does not match the table the query reads";
 
@@ -74,6 +83,55 @@ public static class SqlQueryReferences
 
     private static HashSet<string> Words(string text) =>
         new(text.Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+
+    /// <summary>
+    /// The functions a query may call. Every other call is refused: the check cannot see
+    /// what an unknown function reads (<c>query_to_xml</c> and <c>table_to_xml</c> run SQL or
+    /// read a whole table named in a string, <c>pg_read_file</c> reads server files, a
+    /// user-defined function reads anything). Kept identical across the SDKs by
+    /// <c>fixtures/enforcement/sql-allowed-functions.json</c>.
+    /// </summary>
+    public static IReadOnlySet<string> AllowedFunctions { get; } = Words(
+        "ABS ACOS ADDDATE AGE ANY_VALUE APPROX_COUNT_DISTINCT APPROX_DISTINCT " +
+        "APPROX_PERCENTILE ARBITRARY ARRAY_AGG ARRAY_APPEND ARRAY_CAT ARRAY_JOIN " +
+        "ARRAY_LENGTH ARRAY_POSITION ARRAY_PREPEND ARRAY_REMOVE ARRAY_TO_STRING ASCII " +
+        "ASIN ATAN ATAN2 AVG BIGINT BIT_AND BIT_LENGTH BIT_OR BIT_XOR BOOL BOOL_AND " +
+        "BOOL_OR BOOLEAN BTRIM CARDINALITY CAST CBRT CEIL CEILING CHAR CHAR_LENGTH " +
+        "CHARACTER_LENGTH CHARINDEX CHECKSUM CHOOSE CHR CLOCK_TIMESTAMP COALESCE CONCAT " +
+        "CONCAT_WS CONTAINS CONVERT CORR COS COT COUNT COUNT_IF COVAR_POP COVAR_SAMP " +
+        "CUME_DIST CURDATE CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURTIME DATE " +
+        "DATE_ADD DATE_DIFF DATE_FORMAT DATE_PARSE DATE_PART DATE_SUB DATE_TRUNC " +
+        "DATEADD DATEDIFF DATENAME DATEPART DAY DAY_OF_WEEK DAY_OF_YEAR DAYOFMONTH " +
+        "DAYOFWEEK DAYOFYEAR DECIMAL DECODE DEGREES DENSE_RANK DIFFERENCE DIV DOUBLE " +
+        "ELEMENT_AT ELT ENCODE ENDS_WITH EOMONTH EXP EXTRACT FIELD FIRST_VALUE FLOAT " +
+        "FLOAT4 FLOAT8 FLOOR FORMAT FORMAT_DATETIME FROM_DAYS FROM_HEX " +
+        "FROM_ISO8601_DATE FROM_ISO8601_TIMESTAMP FROM_UNIXTIME GENERATE_SERIES GETDATE " +
+        "GETUTCDATE GREATEST GROUP_CONCAT HEX HOUR IF IFNULL IIF INITCAP INSTR INT INT2 " +
+        "INT4 INT8 INTEGER ISFINITE JSON_AGG JSON_ARRAY JSON_ARRAY_LENGTH JSON_ARRAYAGG " +
+        "JSON_BUILD_ARRAY JSON_BUILD_OBJECT JSON_CONTAINS JSON_EXTRACT " +
+        "JSON_EXTRACT_PATH JSON_EXTRACT_PATH_TEXT JSON_EXTRACT_SCALAR JSON_FORMAT " +
+        "JSON_LENGTH JSON_OBJECT JSON_OBJECT_AGG JSON_OBJECTAGG JSON_PARSE JSON_QUERY " +
+        "JSON_TYPEOF JSON_UNQUOTE JSON_VALID JSON_VALUE JSONB_AGG JSONB_ARRAY_LENGTH " +
+        "JSONB_BUILD_ARRAY JSONB_BUILD_OBJECT JSONB_EXTRACT_PATH " +
+        "JSONB_EXTRACT_PATH_TEXT JSONB_OBJECT_AGG JSONB_TYPEOF JUSTIFY_DAYS " +
+        "JUSTIFY_HOURS JUSTIFY_INTERVAL LAG LAST_DAY LAST_VALUE LCASE LEAD LEAST LEFT " +
+        "LEN LENGTH LISTAGG LN LOCALTIME LOCALTIMESTAMP LOCATE LOG LOG10 LOG2 LOWER " +
+        "LPAD LTRIM MAKE_DATE MAKE_INTERVAL MAKE_TIME MAKE_TIMESTAMP MAKE_TIMESTAMPTZ " +
+        "MAKEDATE MAKETIME MAX MAX_BY MD5 MID MIN MIN_BY MINUTE MOD MODE MONTH NOW " +
+        "NTH_VALUE NTILE NULLIF NUMERIC NVL OCTET_LENGTH OVERLAY PARSE_DATETIME " +
+        "PERCENT_RANK PERCENTILE_CONT PERCENTILE_DISC PI POSITION POW POWER QUARTER " +
+        "QUOTE_IDENT QUOTE_LITERAL RADIANS RAND RANDOM RANK REAL REGEXP_COUNT " +
+        "REGEXP_EXTRACT REGEXP_INSTR REGEXP_LIKE REGEXP_REPLACE REGEXP_SUBSTR REGR_AVGX " +
+        "REGR_AVGY REGR_COUNT REGR_INTERCEPT REGR_R2 REGR_SLOPE REPEAT REPLACE REVERSE " +
+        "RIGHT ROUND ROW_NUMBER RPAD RTRIM SECOND SHA1 SHA2 SHA256 SHA512 SIGN SIN " +
+        "SMALLINT SOUNDEX SPACE SPLIT SPLIT_PART SQRT STARTS_WITH STATEMENT_TIMESTAMP " +
+        "STDDEV STDDEV_POP STDDEV_SAMP STR_TO_DATE STRING_AGG STRING_TO_ARRAY STRPOS " +
+        "STUFF SUBDATE SUBSTR SUBSTRING SUM SYSDATE SYSDATETIME TAN TEXT TIME TIMESTAMP " +
+        "TIMESTAMPADD TIMESTAMPDIFF TO_CHAR TO_DATE TO_DAYS TO_HEX TO_ISO8601 TO_JSON " +
+        "TO_JSONB TO_NUMBER TO_TIMESTAMP TO_UNIXTIME TRANSACTION_TIMESTAMP TRANSLATE " +
+        "TRIM TRUNC TRUNCATE TRY_CAST TRY_CONVERT UCASE UNHEX UNIX_TIMESTAMP UNNEST " +
+        "UPPER UTC_DATE UTC_TIMESTAMP VAR_POP VAR_SAMP VARCHAR VARIANCE WEEK WEEKDAY " +
+        "WEEKOFYEAR WIDTH_BUCKET YEAR YEAR_OF_WEEK");
 
     // Words never taken for a column when bare. Deliberately narrow: an unrecognised
     // word is checked as a column, which can refuse a query but never admits one.
@@ -797,6 +855,11 @@ public static class SqlQueryReferences
         private readonly string? _objectName;
         private readonly string[] _hidden;
         private readonly string[]? _allowed;
+        private readonly string[] _masked;
+        // True while checking a select-list entry that is a bare column under its own name:
+        // the one place a masked column may appear, because there its output key is its
+        // name and the post-execution pipeline masks it.
+        private bool _plain;
         private readonly Dictionary<int, int> _match;
 
         public Analysis(List<Tok> toks, EffectivePolicy policy, string? objectName)
@@ -807,6 +870,7 @@ public static class SqlQueryReferences
             var rules = policy.ObjectRules?.FieldRules;
             _hidden = rules?.HiddenFields ?? [];
             _allowed = rules?.AllowedFields;
+            _masked = rules?.MaskedFields?.Select(m => m.Field).ToArray() ?? [];
             _match = MatchParens();
         }
 
@@ -916,21 +980,22 @@ public static class SqlQueryReferences
                         throw new UnsupportedException("subquery");
                     }
                 }
-                if (scope.Refs.Count == 0)
+                // A query with no FROM still has its select list and clauses checked below:
+                // SELECT pg_read_file('...') reads no table but is not harmless.
+                if (scope.Refs.Count > 0)
                 {
-                    return new AccessResult(true);
-                }
-                var only = scope.Refs[0];
-                var onlyAccess = EnforcementEngine.ValidateAccess(only.Table ?? "", _policy);
-                if (!onlyAccess.Allowed)
-                {
-                    return onlyAccess;
-                }
-                // A supplied object name must name the table the query reads; otherwise
-                // the object checked is not the object read.
-                if (_objectName is not null && !SameObject(_objectName, only.Path))
-                {
-                    return new AccessResult(false, ObjectMismatchReason);
+                    var only = scope.Refs[0];
+                    var onlyAccess = EnforcementEngine.ValidateAccess(only.Table ?? "", _policy);
+                    if (!onlyAccess.Allowed)
+                    {
+                        return onlyAccess;
+                    }
+                    // A supplied object name must name the table the query reads; otherwise
+                    // the object checked is not the object read.
+                    if (_objectName is not null && !SameObject(_objectName, only.Path))
+                    {
+                        return new AccessResult(false, ObjectMismatchReason);
+                    }
                 }
             }
 
@@ -986,14 +1051,44 @@ public static class SqlQueryReferences
                 }
                 else if (word == "ORDER")
                 {
+                    CheckPositions(a, b, start + 1, selectEnd, scope);
                     CheckOrderBy(a, b, scope, aliases);
                 }
                 else
                 {
+                    if (word == "GROUP")
+                    {
+                        CheckPositions(a, b, start + 1, selectEnd, scope);
+                    }
                     Walk(a, b, scope);
                 }
             }
             return new AccessResult(true);
+        }
+
+        // Refuse ORDER BY 4 or GROUP BY 4 over a select list holding a star. A number there
+        // names an output column by position. Behind * or t.* the check cannot tell which
+        // column that is, and sorting or grouping by a hidden column reveals its values
+        // through the order of the rows it returns.
+        private void CheckPositions(int start, int end, int listStart, int listEnd, Scope scope)
+        {
+            var entries = Entries(SkipModifiers(listStart, listEnd, scope), listEnd);
+            if (!entries.Any(e => _toks[e.End - 1].IsPunct('*')))
+            {
+                return;
+            }
+            foreach (var (a, b) in Entries(start, end))
+            {
+                var k = b;
+                while (k > a && _toks[k - 1].IsWord("ASC", "DESC", "FIRST", "LAST", "NULLS"))
+                {
+                    k -= 1;
+                }
+                if (k - a == 1 && _toks[a].Kind == TokKind.Number)
+                {
+                    throw new UnsupportedException(PositionConstruct);
+                }
+            }
         }
 
         // Refuse a LIMIT, OFFSET, FETCH or FOR clause holding anything but its own words,
@@ -1337,12 +1432,25 @@ public static class SqlQueryReferences
         private bool AllowsEverything() => _allowed is not null && _allowed.Any(a => a.Trim() == "*");
 
         // Check a table-qualified column against both field rules.
+        // Refuse a masked column anywhere but a bare select-list column. Masking is applied
+        // to the result by key. Under an alias, inside a function or inside JSON the value
+        // comes back under another key, unmasked; in WHERE, ORDER BY or a join it is
+        // compared, so the rows returned reveal it.
+        private void CheckMasked(string name)
+        {
+            if (!_plain && _masked.Any(m => EnforcementEngine.FieldNameMatches(m, name)))
+            {
+                throw new UnsupportedException(MaskedConstruct);
+            }
+        }
+
         private void CheckName(string name)
         {
             if (_hidden.Any(h => EnforcementEngine.FieldNameMatches(h, name)))
             {
                 throw new FieldDeniedException();
             }
+            CheckMasked(name);
             if (_allowed is not null && !_allowed.Any(a => EnforcementEngine.AllowedFieldMatches(a, name)))
             {
                 throw new FieldDeniedException();
@@ -1356,6 +1464,7 @@ public static class SqlQueryReferences
             {
                 throw new FieldDeniedException();
             }
+            CheckMasked(col);
             if (_allowed is not null
                 && !_allowed.Any(a => !a.Contains('.') && EnforcementEngine.FieldNameMatches(a, col)))
             {
@@ -1491,6 +1600,7 @@ public static class SqlQueryReferences
                     {
                         windows.Add(i + 1);
                     }
+                    CheckFunction(parts);
                     i = j + 1; // a function name; its arguments are walked
                     continue;
                 }
@@ -1520,6 +1630,30 @@ public static class SqlQueryReferences
                 CheckColumn(r, lastPart.Text);
                 ends.Add(j);
                 i = j + 1;
+            }
+        }
+
+        // Refuse a call to a function that is not on the allow-list. A keyword followed by
+        // "(" is syntax rather than a call (CAST, ROW, IN, OVER, a date part such as YEAR).
+        // A quoted name must match a listed name exactly, since the engine does not fold
+        // it; an unquoted one is ASCII case-insensitive. A qualifier is allowed only when it
+        // is pg_catalog.
+        private static void CheckFunction(List<Tok> parts)
+        {
+            var leaf = parts[^1];
+            if (parts.Count == 1 && leaf.Kind == TokKind.Word
+                && (Keywords.Contains(leaf.Upper) || Reserved.Contains(leaf.Upper) || DateParts.Contains(leaf.Upper)))
+            {
+                return;
+            }
+            if (parts.Take(parts.Count - 1).Any(p => p.Fold != "pg_catalog"))
+            {
+                throw new UnsupportedException(FunctionConstruct);
+            }
+            var name = leaf.Kind == TokKind.Word ? leaf.Upper : AsciiUpper(leaf.Text);
+            if (!AllowedFunctions.Contains(name) || (leaf.Kind != TokKind.Word && leaf.Text != AsciiLower(leaf.Text)))
+            {
+                throw new UnsupportedException(FunctionConstruct);
             }
         }
 
@@ -1853,6 +1987,19 @@ public static class SqlQueryReferences
                     continue;
                 }
                 var (exprEnd, alias) = EntryAlias(a, b);
+                if (IsPlainColumn(a, exprEnd, alias))
+                {
+                    _plain = true;
+                    try
+                    {
+                        Walk(a, exprEnd, scope);
+                    }
+                    finally
+                    {
+                        _plain = false;
+                    }
+                    continue;
+                }
                 if (alias is not null && exprEnd == b - 1)
                 {
                     // An alias without AS cannot be told from an unknown prefix operator
@@ -1865,6 +2012,23 @@ public static class SqlQueryReferences
         }
 
         // The table of a select-list entry that is exactly t.*, else null.
+        // Whether [a, b) is col or t.col, unaliased or aliased to its own name.
+        private bool IsPlainColumn(int a, int b, Tok? alias)
+        {
+            if ((b - a) % 2 == 0 || !_toks[b - 1].IsIdent)
+            {
+                return false;
+            }
+            for (var k = a; k < b - 1; k += 2)
+            {
+                if (!_toks[k].IsIdent || !_toks[k + 1].IsPunct('.'))
+                {
+                    return false;
+                }
+            }
+            return alias is null || alias.Fold == _toks[b - 1].Fold;
+        }
+
         private Ref? QualifiedStar(int a, int b, Scope scope)
         {
             if (b - a < 3 || (b - a) % 2 == 0 || !_toks[b - 1].IsPunct('*'))

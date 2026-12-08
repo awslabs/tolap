@@ -51,6 +51,15 @@ UNSUPPORTED_REASON_PREFIX = "query uses a construct the pre-execution check cann
 """Prefix of the reason given when the query uses a construct the check refuses."""
 
 WHOLE_ROW_CONSTRUCT = "whole-row reference"
+
+FUNCTION_CONSTRUCT = "function not on the allowed list"
+"""The construct named when a query calls a function the check does not allow."""
+
+POSITION_CONSTRUCT = "column position behind a star"
+
+MASKED_CONSTRUCT = "masked field outside a plain column"
+"""The construct named when a masked column is aliased, wrapped, compared or sorted on."""
+"""The construct named for ``ORDER BY 4`` or ``GROUP BY 4`` over ``SELECT *``."""
 """The construct named when a table or alias is used as a value (``p``, ``ROW(p.*)``)."""
 
 OBJECT_MISMATCH_REASON = "object name does not match the table the query reads"
@@ -90,6 +99,54 @@ _KEYWORDS = frozenset(
         "SESSION_USER SIGNED SIMILAR SOME TABLE THEN TIES TO TRAILING TRUE UNBOUNDED "
         "UNKNOWN UNSIGNED USING VALUES VARYING WHEN WHERE WITH WITHIN WITHOUT XOR ZONE "
         "ROLLUP CUBE SETS"
+    ).split()
+)
+
+# The functions a query may call. Every other call is refused: the check cannot see what an
+# unknown function reads (query_to_xml and table_to_xml run SQL or read a whole table named
+# in a string, pg_read_file reads server files, a user-defined function reads anything).
+# Kept identical across the SDKs by fixtures/enforcement/sql-allowed-functions.json.
+_ALLOWED_FUNCTIONS = frozenset(
+    (
+        "ABS ACOS ADDDATE AGE ANY_VALUE APPROX_COUNT_DISTINCT APPROX_DISTINCT "
+        "APPROX_PERCENTILE ARBITRARY ARRAY_AGG ARRAY_APPEND ARRAY_CAT ARRAY_JOIN "
+        "ARRAY_LENGTH ARRAY_POSITION ARRAY_PREPEND ARRAY_REMOVE ARRAY_TO_STRING ASCII "
+        "ASIN ATAN ATAN2 AVG BIGINT BIT_AND BIT_LENGTH BIT_OR BIT_XOR BOOL BOOL_AND "
+        "BOOL_OR BOOLEAN BTRIM CARDINALITY CAST CBRT CEIL CEILING CHAR CHAR_LENGTH "
+        "CHARACTER_LENGTH CHARINDEX CHECKSUM CHOOSE CHR CLOCK_TIMESTAMP COALESCE CONCAT "
+        "CONCAT_WS CONTAINS CONVERT CORR COS COT COUNT COUNT_IF COVAR_POP COVAR_SAMP "
+        "CUME_DIST CURDATE CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURTIME DATE "
+        "DATE_ADD DATE_DIFF DATE_FORMAT DATE_PARSE DATE_PART DATE_SUB DATE_TRUNC DATEADD "
+        "DATEDIFF DATENAME DATEPART DAY DAY_OF_WEEK DAY_OF_YEAR DAYOFMONTH DAYOFWEEK "
+        "DAYOFYEAR DECIMAL DECODE DEGREES DENSE_RANK DIFFERENCE DIV DOUBLE ELEMENT_AT ELT "
+        "ENCODE ENDS_WITH EOMONTH EXP EXTRACT FIELD FIRST_VALUE FLOAT FLOAT4 FLOAT8 FLOOR "
+        "FORMAT FORMAT_DATETIME FROM_DAYS FROM_HEX FROM_ISO8601_DATE "
+        "FROM_ISO8601_TIMESTAMP FROM_UNIXTIME GENERATE_SERIES GETDATE GETUTCDATE GREATEST "
+        "GROUP_CONCAT HEX HOUR IF IFNULL IIF INITCAP INSTR INT INT2 INT4 INT8 INTEGER "
+        "ISFINITE JSON_AGG JSON_ARRAY JSON_ARRAY_LENGTH JSON_ARRAYAGG JSON_BUILD_ARRAY "
+        "JSON_BUILD_OBJECT JSON_CONTAINS JSON_EXTRACT JSON_EXTRACT_PATH "
+        "JSON_EXTRACT_PATH_TEXT JSON_EXTRACT_SCALAR JSON_FORMAT JSON_LENGTH JSON_OBJECT "
+        "JSON_OBJECT_AGG JSON_OBJECTAGG JSON_PARSE JSON_QUERY JSON_TYPEOF JSON_UNQUOTE "
+        "JSON_VALID JSON_VALUE JSONB_AGG JSONB_ARRAY_LENGTH JSONB_BUILD_ARRAY "
+        "JSONB_BUILD_OBJECT JSONB_EXTRACT_PATH JSONB_EXTRACT_PATH_TEXT JSONB_OBJECT_AGG "
+        "JSONB_TYPEOF JUSTIFY_DAYS JUSTIFY_HOURS JUSTIFY_INTERVAL LAG LAST_DAY LAST_VALUE "
+        "LCASE LEAD LEAST LEFT LEN LENGTH LISTAGG LN LOCALTIME LOCALTIMESTAMP LOCATE LOG "
+        "LOG10 LOG2 LOWER LPAD LTRIM MAKE_DATE MAKE_INTERVAL MAKE_TIME MAKE_TIMESTAMP "
+        "MAKE_TIMESTAMPTZ MAKEDATE MAKETIME MAX MAX_BY MD5 MID MIN MIN_BY MINUTE MOD MODE "
+        "MONTH NOW NTH_VALUE NTILE NULLIF NUMERIC NVL OCTET_LENGTH OVERLAY PARSE_DATETIME "
+        "PERCENT_RANK PERCENTILE_CONT PERCENTILE_DISC PI POSITION POW POWER QUARTER "
+        "QUOTE_IDENT QUOTE_LITERAL RADIANS RAND RANDOM RANK REAL REGEXP_COUNT "
+        "REGEXP_EXTRACT REGEXP_INSTR REGEXP_LIKE REGEXP_REPLACE REGEXP_SUBSTR REGR_AVGX "
+        "REGR_AVGY REGR_COUNT REGR_INTERCEPT REGR_R2 REGR_SLOPE REPEAT REPLACE REVERSE "
+        "RIGHT ROUND ROW_NUMBER RPAD RTRIM SECOND SHA1 SHA2 SHA256 SHA512 SIGN SIN "
+        "SMALLINT SOUNDEX SPACE SPLIT SPLIT_PART SQRT STARTS_WITH STATEMENT_TIMESTAMP "
+        "STDDEV STDDEV_POP STDDEV_SAMP STR_TO_DATE STRING_AGG STRING_TO_ARRAY STRPOS "
+        "STUFF SUBDATE SUBSTR SUBSTRING SUM SYSDATE SYSDATETIME TAN TEXT TIME TIMESTAMP "
+        "TIMESTAMPADD TIMESTAMPDIFF TO_CHAR TO_DATE TO_DAYS TO_HEX TO_ISO8601 TO_JSON "
+        "TO_JSONB TO_NUMBER TO_TIMESTAMP TO_UNIXTIME TRANSACTION_TIMESTAMP TRANSLATE TRIM "
+        "TRUNC TRUNCATE TRY_CAST TRY_CONVERT UCASE UNHEX UNIX_TIMESTAMP UNNEST UPPER "
+        "UTC_DATE UTC_TIMESTAMP VAR_POP VAR_SAMP VARCHAR VARIANCE WEEK WEEKDAY WEEKOFYEAR "
+        "WIDTH_BUCKET YEAR YEAR_OF_WEEK"
     ).split()
 )
 
@@ -549,6 +606,11 @@ class _Analysis:
         rules = policy.object_rules.field_rules if policy.object_rules else None
         self.hidden: list[str] = list(rules.hidden_fields or []) if rules else []
         self.allowed: list[str] | None = rules.allowed_fields if rules else None
+        self.masked: list[str] = [m.field for m in (rules.masked_fields or [])] if rules else []
+        # True while checking a select-list entry that is a bare column under its own name:
+        # the one place a masked column may appear, because there its output key is its
+        # name and the post-execution pipeline masks it.
+        self.plain = False
         self.match = self._match_parens()
 
     def _match_parens(self) -> dict[int, int]:
@@ -613,16 +675,19 @@ class _Analysis:
             for idx in range(start + 1, end):
                 if toks[idx].is_word("SELECT", "TABLE"):
                     raise _Unsupported("subquery")
-            if not scope.refs:
-                return AccessResult(allowed=True)
-            ref = scope.refs[0]
-            access = validate_access(ref.table or "", self.policy)
-            if not access.allowed:
-                return access
-            # A supplied object name must name the table the query reads; otherwise
-            # the object checked is not the object read.
-            if self.object_name is not None and not _same_object(self.object_name, ref.path):
-                return AccessResult(allowed=False, reason=OBJECT_MISMATCH_REASON)
+            # A query with no FROM still has its select list and clauses checked below:
+            # SELECT pg_read_file('...') reads no table but is not harmless.
+            if scope.refs:
+                ref = scope.refs[0]
+                access = validate_access(ref.table or "", self.policy)
+                if not access.allowed:
+                    return access
+                # A supplied object name must name the table the query reads; otherwise
+                # the object checked is not the object read.
+                if self.object_name is not None and not _same_object(
+                    self.object_name, ref.path
+                ):
+                    return AccessResult(allowed=False, reason=OBJECT_MISMATCH_REASON)
 
         for ref in scope.refs:
             if not ref.derived and ref.table is not None:
@@ -652,10 +717,33 @@ class _Analysis:
             if word in _SKIPPED_TAIL:
                 self._check_skipped_tail(word, a, b)
             elif word == "ORDER":
+                self._check_positions(a, b, start + 1, select_end, scope)
                 self._check_order_by(a, b, scope, aliases)
             else:
+                if word == "GROUP":
+                    self._check_positions(a, b, start + 1, select_end, scope)
                 self._walk(a, b, scope)
         return AccessResult(allowed=True)
+
+    def _check_positions(
+        self, start: int, end: int, list_start: int, list_end: int, scope: _Scope
+    ) -> None:
+        """Refuse ``ORDER BY 4`` or ``GROUP BY 4`` over a select list holding a star.
+
+        A number there names an output column by position. Behind ``*`` or ``t.*`` the
+        check cannot tell which column that is, and sorting or grouping by a hidden
+        column reveals its values through the order of the rows it returns.
+        """
+        toks = self.toks
+        entries = self._entries(self._skip_modifiers(list_start, list_end, scope), list_end)
+        if not any(toks[b - 1].is_punct("*") for a, b in entries):
+            return
+        for a, b in self._entries(start, end):
+            k = b
+            while k > a and toks[k - 1].is_word("ASC", "DESC", "FIRST", "LAST", "NULLS"):
+                k -= 1
+            if k - a == 1 and toks[a].kind == "number":
+                raise _Unsupported(POSITION_CONSTRUCT)
 
     def _check_skipped_tail(self, word: str, start: int, end: int) -> None:
         """Refuse a LIMIT, OFFSET, FETCH or FOR clause holding anything but its own
@@ -882,6 +970,7 @@ class _Analysis:
         """Check a table-qualified column against both field rules."""
         if any(_field_name_matches(h, name) for h in self.hidden):
             raise _FieldDenied()
+        self._check_masked(name)
         if self.allowed is not None and not any(
             _allowed_field_matches(a, name) for a in self.allowed
         ):
@@ -891,10 +980,21 @@ class _Analysis:
         """Check a column whose table is unknown: only an unqualified entry can allow it."""
         if any(_field_name_matches(h, col) for h in self.hidden):
             raise _FieldDenied()
+        self._check_masked(col)
         if self.allowed is not None and not any(
             "." not in a and _field_name_matches(a, col) for a in self.allowed
         ):
             raise _FieldDenied()
+
+    def _check_masked(self, name: str) -> None:
+        """Refuse a masked column anywhere but a bare select-list column.
+
+        Masking is applied to the result by key. Under an alias, inside a function or
+        inside JSON the value comes back under another key, unmasked; in WHERE, ORDER BY
+        or a join it is compared, so the rows returned reveal it.
+        """
+        if not self.plain and any(_field_name_matches(m, name) for m in self.masked):
+            raise _Unsupported(MASKED_CONSTRUCT)
 
     def _check_column(self, ref: _Ref, col: str) -> None:
         if ref.table is None:
@@ -981,6 +1081,7 @@ class _Analysis:
             if j + 1 < end and toks[j + 1].is_punct("(") and not parts[-1].is_punct("*"):
                 if j == i and tok.is_word("OVER") and i > start and toks[i - 1].is_punct(")"):
                     windows.add(i + 1)
+                self._check_function(parts)
                 i = j + 1  # a function name; its arguments are walked
                 continue
             if len(parts) == 1:
@@ -1003,6 +1104,28 @@ class _Analysis:
                 self._check_column(ref, parts[-1].text)
                 ends.add(j)
             i = j + 1
+
+    @staticmethod
+    def _check_function(parts: list[_Tok]) -> None:
+        """Refuse a call to a function that is not on the allow-list.
+
+        A keyword followed by ``(`` is syntax rather than a call (CAST, ROW, IN, OVER,
+        a date part such as YEAR). A quoted name must match a listed name exactly,
+        since the engine does not fold it; an unquoted one is ASCII case-insensitive. A
+        qualifier is allowed only when it is ``pg_catalog``.
+        """
+        leaf = parts[-1]
+        if len(parts) == 1 and leaf.kind == "word" and (
+            leaf.upper in _KEYWORDS or leaf.upper in _RESERVED or leaf.upper in _DATE_PARTS
+        ):
+            return
+        if any(p.fold != "pg_catalog" for p in parts[:-1]):
+            raise _Unsupported(FUNCTION_CONSTRUCT)
+        name = leaf.upper if leaf.kind == "word" else leaf.text.translate(_ASCII_UPPER)
+        if name not in _ALLOWED_FUNCTIONS or (
+            leaf.kind != "word" and leaf.text != leaf.text.translate(_ASCII_LOWER)
+        ):
+            raise _Unsupported(FUNCTION_CONSTRUCT)
 
     def _ends_operand(self, k: int, start: int, ends: set[int]) -> bool:
         """Whether token ``k`` of the walk that began at ``start`` ends an operand."""
@@ -1265,12 +1388,29 @@ class _Analysis:
                 self._check_star(star_ref)
                 continue
             expr_end, alias = self._entry_alias(a, b)
+            if self._is_plain_column(a, expr_end, alias):
+                self.plain = True
+                try:
+                    self._walk(a, expr_end, scope)
+                finally:
+                    self.plain = False
+                continue
             if alias is not None and expr_end == b - 1:
                 # An alias without AS cannot be told from an unknown prefix operator
                 # applied to a column (MySQL's BINARY ssn), so it must not name a
                 # hidden column. An allow-list is not applied: the alias is not read.
                 self._check_hidden(alias.text, scope)
             self._walk(a, expr_end, scope)
+
+    def _is_plain_column(self, a: int, b: int, alias: _Tok | None) -> bool:
+        """Whether [a, b) is ``col`` or ``t.col``, unaliased or aliased to its own name."""
+        toks = self.toks
+        if (b - a) % 2 == 0 or not toks[b - 1].is_ident:
+            return False
+        for k in range(a, b - 1, 2):
+            if not toks[k].is_ident or not toks[k + 1].is_punct("."):
+                return False
+        return alias is None or alias.fold == toks[b - 1].fold
 
     def _qualified_star(self, a: int, b: int, scope: _Scope) -> _Ref | None:
         """The table of a select-list entry that is exactly ``t.*``, else None."""

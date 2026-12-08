@@ -410,6 +410,42 @@ const NON_ASCII_SPACES =
   String.raw`\u2007\u2008\u2009\u200a\u200b\u2028\u2029\u202f\u205f\u3000\ufeff`;
 const NAME_CHAR = String.raw`[^\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f` + NON_ASCII_SPACES + "]";
 const NAME_PART = `(?:"[^"]+"|${NAME_CHAR}+)`;
+// Functions whose arguments use FROM as syntax -- EXTRACT(YEAR FROM d), SUBSTRING(s FROM 2),
+// TRIM(LEADING 'x' FROM s), OVERLAY(s PLACING 'x' FROM 2) -- so a FROM inside them names no
+// table.
+const FROM_FUNCTION_PATTERN = /(?<![A-Za-z0-9_$])(?:EXTRACT|SUBSTRING|TRIM|OVERLAY|POSITION)[ \t\n\r\f\v]*\(/gi;
+
+/**
+ * `query` with the arguments of FROM-taking functions blanked, same length. Quotes are
+ * respected, so a parenthesis inside a string or quoted name does not end the call early.
+ */
+function maskFromFunctions(query: string): string {
+  const chars = query.split(""); // UTF-16 units, matching the indices exec reports
+  FROM_FUNCTION_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = FROM_FUNCTION_PATTERN.exec(query)) !== null) {
+    let depth = 1;
+    let i = match.index + match[0].length;
+    let quote: string | undefined;
+    while (i < query.length && depth > 0) {
+      const ch = query[i]!;
+      if (quote !== undefined) {
+        if (ch === quote) quote = undefined;
+      } else if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+      } else if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+      }
+      if (depth > 0) chars[i] = " ";
+      i += 1;
+    }
+    FROM_FUNCTION_PATTERN.lastIndex = i;
+  }
+  return chars.join("");
+}
+
 const FROM_TABLE_PATTERN = new RegExp(
   `(?<!${NAME_CHAR})FROM` +
     String.raw`[\t\n\v\f\r ` +
@@ -1085,7 +1121,8 @@ export class SqlQueryRewriter {
     if (typeof query !== "string" || query.trim() === "") return undefined;
     if (query.length > MAX_QUERY_LENGTH) return undefined;
 
-    const match = FROM_TABLE_PATTERN.exec(query);
+    // A table name never falls inside a masked span, so the match reads the same in both.
+    const match = FROM_TABLE_PATTERN.exec(maskFromFunctions(query));
     if (match === null) return undefined;
 
     // Group 1 is the table reference, always present when the pattern matches.

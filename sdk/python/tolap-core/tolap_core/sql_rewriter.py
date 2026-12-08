@@ -1611,6 +1611,48 @@ def validate_query(query: str, policy: EffectivePolicy) -> bool:
     return True
 
 
+# Functions whose arguments use FROM as syntax -- EXTRACT(YEAR FROM d),
+# SUBSTRING(s FROM 2), TRIM(LEADING 'x' FROM s), OVERLAY(s PLACING 'x' FROM 2) -- so a FROM
+# inside them names no table.
+_FROM_FUNCTION_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9_$])(?:EXTRACT|SUBSTRING|TRIM|OVERLAY|POSITION)[ \t\n\r\f\v]*\(",
+    re.IGNORECASE,
+)
+
+
+def _mask_from_functions(query: str) -> str:
+    """``query`` with the arguments of FROM-taking functions blanked, same length.
+
+    Quotes are respected, so a parenthesis inside a string or quoted name does not end the
+    call early. Only the table lookup reads the masked text; every match is sliced from the
+    original.
+    """
+    chars = list(query)
+    pos = 0
+    while True:
+        match = _FROM_FUNCTION_PATTERN.search(query, pos)
+        if match is None:
+            return "".join(chars)
+        depth = 1
+        i = match.end()
+        quote = None
+        while i < len(query) and depth:
+            ch = query[i]
+            if quote is not None:
+                if ch == quote:
+                    quote = None
+            elif ch in "'\"`":
+                quote = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            if depth:
+                chars[i] = " "
+            i += 1
+        pos = i
+
+
 def extract_table_name(query: str) -> str | None:
     """The primary table name from a query's ``FROM`` clause, or None.
 
@@ -1627,11 +1669,11 @@ def extract_table_name(query: str) -> str | None:
     if not query or not query.strip():
         return None
 
-    match = _FROM_TABLE_PATTERN.search(query)
+    match = _FROM_TABLE_PATTERN.search(_mask_from_functions(query))
     if match is None:
         return None
 
-    reference = match.group(1)
+    reference = query[match.start(1) : match.end(1)]
 
     # "schema"."table": split on the quote-dot-quote seam so a dot inside either
     # identifier is not mistaken for the separator.
@@ -1771,7 +1813,9 @@ def prepare_sql_query(
             query=query,
             denial_reason=None,
             rewritten=False,
-            unpushable_filters=list(policy.object_rules.row_filters),
+            unpushable_filters=list(
+                (policy.object_rules.row_filters if policy.object_rules else None) or []
+            ),
         )
 
     rewritten = rewrite_query(query, policy, dialect=dialect)
