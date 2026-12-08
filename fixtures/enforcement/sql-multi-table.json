@@ -9927,8 +9927,8 @@
       }
     },
     {
-      "name": "whole-row-row-to-json",
-      "query": "SELECT row_to_json(p) FROM patients p",
+      "name": "whole-row-to-json",
+      "query": "SELECT to_json(p) FROM patients p",
       "policy": {
         "version": "1.0",
         "permissions": {
@@ -10444,6 +10444,2048 @@
       },
       "expected": {
         "allowed": true
+      }
+    },
+    {
+      "name": "function-query-to-xml",
+      "query": "SELECT query_to_xml('SELECT ssn FROM patients', true, false, '') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-table-to-xml",
+      "query": "SELECT table_to_xml('patients', true, false, '') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-cursor-to-xml",
+      "query": "SELECT cursor_to_xml('c', 10, true, false, '') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-pg-read-file",
+      "query": "SELECT pg_read_file('/etc/passwd') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-current-setting",
+      "query": "SELECT current_setting('data_directory') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-dblink-in-select-list",
+      "query": "SELECT dblink('x', 'SELECT ssn FROM patients') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-lo-import",
+      "query": "SELECT lo_import('/etc/passwd') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-version",
+      "query": "SELECT version() FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-user-defined",
+      "query": "SELECT lookup_ssn(id) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-schema-qualified",
+      "query": "SELECT public.lower(name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-quoted-name",
+      "query": "SELECT \"query_to_xml\"('SELECT ssn FROM patients', true, false, '') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-quoted-uppercase-builtin",
+      "query": "SELECT \"LOWER\"(name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-nested-in-allowed",
+      "query": "SELECT lower(query_to_xml('SELECT ssn FROM patients', true, false, '')::text) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-in-where",
+      "query": "SELECT name FROM patients WHERE pg_sleep(5) IS NOT NULL",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-in-order-by",
+      "query": "SELECT name FROM patients ORDER BY current_setting('x')",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-mysql-load-file",
+      "query": "SELECT load_file('/etc/passwd') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-mysql-sleep",
+      "query": "SELECT name FROM patients WHERE sleep(5) = 0",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-mysql-benchmark",
+      "query": "SELECT benchmark(1000000, md5('x')) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-nextval",
+      "query": "SELECT nextval('patients_id_seq') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-without-from",
+      "query": "SELECT pg_read_file('/etc/passwd')",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+      }
+    },
+    {
+      "name": "function-allowed-lower",
+      "query": "SELECT lower(name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-uppercase-unquoted",
+      "query": "SELECT LOWER(name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-quoted-lowercase",
+      "query": "SELECT \"lower\"(name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-pg-catalog",
+      "query": "SELECT pg_catalog.lower(name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-aggregates",
+      "query": "SELECT region, count(*), max(id) FROM patients GROUP BY region",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-coalesce-cast",
+      "query": "SELECT coalesce(name, 'n/a'), CAST(id AS text) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-date-part",
+      "query": "SELECT date_part('year', dob) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-mysql-year",
+      "query": "SELECT YEAR(dob) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-window",
+      "query": "SELECT name, row_number() OVER (PARTITION BY region ORDER BY id) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-date-trunc",
+      "query": "SELECT date_trunc('day', dob) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "function-allowed-in-list",
+      "query": "SELECT name FROM patients WHERE region IN ('eu', 'us')",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "position-order-by-behind-star",
+      "query": "SELECT * FROM patients ORDER BY 4",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: column position behind a star"
+      }
+    },
+    {
+      "name": "position-order-by-desc-behind-qualified-star",
+      "query": "SELECT p.* FROM patients p ORDER BY 2 DESC",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: column position behind a star"
+      }
+    },
+    {
+      "name": "position-group-by-behind-star",
+      "query": "SELECT * FROM patients GROUP BY 1",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: column position behind a star"
+      }
+    },
+    {
+      "name": "position-order-by-named-columns-allowed",
+      "query": "SELECT name, region FROM patients ORDER BY 2",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "position-order-by-single-column-allowed",
+      "query": "SELECT name FROM patients ORDER BY 1 DESC",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "position-order-by-column-behind-star-allowed",
+      "query": "SELECT * FROM patients ORDER BY name",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "no-from-literal-allowed",
+      "query": "SELECT 1",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "no-from-allowed-function",
+      "query": "SELECT now()",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-aliased",
+      "query": "SELECT email AS contact FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-implicit-alias",
+      "query": "SELECT email contact FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-function",
+      "query": "SELECT lower(email) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-qualified-in-function",
+      "query": "SELECT lower(p.email) FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-concat",
+      "query": "SELECT concat(name, email) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-json",
+      "query": "SELECT json_build_object('e', email) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-aggregate",
+      "query": "SELECT string_agg(email, ',') FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-where",
+      "query": "SELECT name FROM patients WHERE email = 'a@example.com'",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-order-by",
+      "query": "SELECT name FROM patients ORDER BY email",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-join-using",
+      "query": "SELECT p.name FROM patients p JOIN encounters e USING (email)",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-in-case",
+      "query": "SELECT CASE WHEN email LIKE 'a%' THEN 1 END FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-plain-column-allowed",
+      "query": "SELECT email FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-qualified-column-allowed",
+      "query": "SELECT p.email FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-aliased-to-own-name-allowed",
+      "query": "SELECT email AS email FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-among-columns-allowed",
+      "query": "SELECT id, email, region FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-behind-star-allowed",
+      "query": "SELECT * FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "from-syntax-extract-allowed",
+      "query": "SELECT extract(year FROM dob) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "from-syntax-substring-allowed",
+      "query": "SELECT substring(name FROM 2 FOR 3) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "from-syntax-trim-allowed",
+      "query": "SELECT trim(leading '(' FROM name) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "from-syntax-extract-hidden-table-still-refused",
+      "query": "SELECT extract(year FROM dob) FROM encounters",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          },
+          "hiddenObjects": [
+            "encounters"
+          ]
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "object is hidden"
       }
     }
   ]

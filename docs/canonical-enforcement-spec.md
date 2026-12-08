@@ -332,6 +332,29 @@ PostgreSQL returns such a row as one value under one key, so the post-execution 
 which removes and masks fields by key, cannot reach the fields inside it. `t.*` as a whole
 select-list entry is still allowed: the engine expands it into one key per column.
 
+A query MUST call only functions on the shared allow-list
+(`fixtures/enforcement/sql-allowed-functions.json`), and any other call MUST be refused
+(`function not on the allowed list`). The check cannot see what an unknown function reads:
+`query_to_xml` and `table_to_xml` run SQL or read a whole table named in a string,
+`pg_read_file` and `load_file` read server files, and a user-defined function can read any
+column. A keyword that takes parentheses (`CAST`, `ROW`, `IN`, `OVER`, a date part) is syntax,
+not a call. A quoted name must match a listed name exactly; a qualifier other than
+`pg_catalog` is refused. A query with no `FROM` MUST be checked like any other.
+
+A **masked** column MUST appear only as a plain select-list column: `email`, `t.email`, or
+`email AS email`. Anywhere else it MUST be refused (`masked field outside a plain column`).
+Masking is applied to the result by key, so under another alias, inside a function or inside
+JSON the value comes back unmasked, and in `WHERE`, `ORDER BY` or a join the rows returned
+reveal it.
+
+`ORDER BY` or `GROUP BY` by column position MUST be refused when the select list holds `*`
+or `t.*` (`column position behind a star`): the check cannot tell which column the number
+names, and sorting by a hidden column reveals its values through the order of the rows.
+
+These rules are tested against real engines as well as against the check's own model of SQL:
+`fixtures/enforcement/sql-leak-oracle.json` runs each attack against Postgres and MySQL in
+both modes and asserts that nothing returned holds a hidden or masked value.
+
 In `postOnly` an SDK MUST report **every** row filter as unpushed, not merely the ones it
 could not express: none of them reached the database, and a caller checking whether filters
 were pushed before executing a large query would otherwise be told they were.

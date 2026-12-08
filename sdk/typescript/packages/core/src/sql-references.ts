@@ -44,6 +44,15 @@ export const UNSUPPORTED_REASON_PREFIX =
 /** The construct named when a table or alias is used as a value (`p`, `ROW(p.*)`). */
 export const WHOLE_ROW_CONSTRUCT = "whole-row reference";
 
+/** The construct named when a query calls a function the check does not allow. */
+export const FUNCTION_CONSTRUCT = "function not on the allowed list";
+
+/** The construct named for `ORDER BY 4` or `GROUP BY 4` over `SELECT *`. */
+export const POSITION_CONSTRUCT = "column position behind a star";
+
+/** The construct named when a masked column is aliased, wrapped, compared or sorted on. */
+export const MASKED_CONSTRUCT = "masked field outside a plain column";
+
 export const OBJECT_MISMATCH_REASON = "object name does not match the table the query reads";
 
 // Derived tables nest; each level recurses once. Real queries stay far below this.
@@ -72,6 +81,53 @@ type Mode = "ansi" | "mysql" | "postgres";
 const MODES: Mode[] = ["ansi", "mysql", "postgres"];
 
 const words = (text: string): Set<string> => new Set(text.split(/\s+/).filter(Boolean));
+
+// The functions a query may call. Every other call is refused: the check cannot see what
+// an unknown function reads (query_to_xml and table_to_xml run SQL or read a whole table
+// named in a string, pg_read_file reads server files, a user-defined function reads
+// anything). Kept identical across the SDKs by fixtures/enforcement/sql-allowed-functions.json.
+export const ALLOWED_FUNCTIONS: ReadonlySet<string> = words(
+    "ABS ACOS ADDDATE AGE ANY_VALUE APPROX_COUNT_DISTINCT APPROX_DISTINCT " +
+    "APPROX_PERCENTILE ARBITRARY ARRAY_AGG ARRAY_APPEND ARRAY_CAT ARRAY_JOIN " +
+    "ARRAY_LENGTH ARRAY_POSITION ARRAY_PREPEND ARRAY_REMOVE ARRAY_TO_STRING ASCII " +
+    "ASIN ATAN ATAN2 AVG BIGINT BIT_AND BIT_LENGTH BIT_OR BIT_XOR BOOL BOOL_AND " +
+    "BOOL_OR BOOLEAN BTRIM CARDINALITY CAST CBRT CEIL CEILING CHAR CHAR_LENGTH " +
+    "CHARACTER_LENGTH CHARINDEX CHECKSUM CHOOSE CHR CLOCK_TIMESTAMP COALESCE CONCAT " +
+    "CONCAT_WS CONTAINS CONVERT CORR COS COT COUNT COUNT_IF COVAR_POP COVAR_SAMP " +
+    "CUME_DIST CURDATE CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURTIME DATE " +
+    "DATE_ADD DATE_DIFF DATE_FORMAT DATE_PARSE DATE_PART DATE_SUB DATE_TRUNC " +
+    "DATEADD DATEDIFF DATENAME DATEPART DAY DAY_OF_WEEK DAY_OF_YEAR DAYOFMONTH " +
+    "DAYOFWEEK DAYOFYEAR DECIMAL DECODE DEGREES DENSE_RANK DIFFERENCE DIV DOUBLE " +
+    "ELEMENT_AT ELT ENCODE ENDS_WITH EOMONTH EXP EXTRACT FIELD FIRST_VALUE FLOAT " +
+    "FLOAT4 FLOAT8 FLOOR FORMAT FORMAT_DATETIME FROM_DAYS FROM_HEX " +
+    "FROM_ISO8601_DATE FROM_ISO8601_TIMESTAMP FROM_UNIXTIME GENERATE_SERIES GETDATE " +
+    "GETUTCDATE GREATEST GROUP_CONCAT HEX HOUR IF IFNULL IIF INITCAP INSTR INT INT2 " +
+    "INT4 INT8 INTEGER ISFINITE JSON_AGG JSON_ARRAY JSON_ARRAY_LENGTH JSON_ARRAYAGG " +
+    "JSON_BUILD_ARRAY JSON_BUILD_OBJECT JSON_CONTAINS JSON_EXTRACT " +
+    "JSON_EXTRACT_PATH JSON_EXTRACT_PATH_TEXT JSON_EXTRACT_SCALAR JSON_FORMAT " +
+    "JSON_LENGTH JSON_OBJECT JSON_OBJECT_AGG JSON_OBJECTAGG JSON_PARSE JSON_QUERY " +
+    "JSON_TYPEOF JSON_UNQUOTE JSON_VALID JSON_VALUE JSONB_AGG JSONB_ARRAY_LENGTH " +
+    "JSONB_BUILD_ARRAY JSONB_BUILD_OBJECT JSONB_EXTRACT_PATH " +
+    "JSONB_EXTRACT_PATH_TEXT JSONB_OBJECT_AGG JSONB_TYPEOF JUSTIFY_DAYS " +
+    "JUSTIFY_HOURS JUSTIFY_INTERVAL LAG LAST_DAY LAST_VALUE LCASE LEAD LEAST LEFT " +
+    "LEN LENGTH LISTAGG LN LOCALTIME LOCALTIMESTAMP LOCATE LOG LOG10 LOG2 LOWER " +
+    "LPAD LTRIM MAKE_DATE MAKE_INTERVAL MAKE_TIME MAKE_TIMESTAMP MAKE_TIMESTAMPTZ " +
+    "MAKEDATE MAKETIME MAX MAX_BY MD5 MID MIN MIN_BY MINUTE MOD MODE MONTH NOW " +
+    "NTH_VALUE NTILE NULLIF NUMERIC NVL OCTET_LENGTH OVERLAY PARSE_DATETIME " +
+    "PERCENT_RANK PERCENTILE_CONT PERCENTILE_DISC PI POSITION POW POWER QUARTER " +
+    "QUOTE_IDENT QUOTE_LITERAL RADIANS RAND RANDOM RANK REAL REGEXP_COUNT " +
+    "REGEXP_EXTRACT REGEXP_INSTR REGEXP_LIKE REGEXP_REPLACE REGEXP_SUBSTR REGR_AVGX " +
+    "REGR_AVGY REGR_COUNT REGR_INTERCEPT REGR_R2 REGR_SLOPE REPEAT REPLACE REVERSE " +
+    "RIGHT ROUND ROW_NUMBER RPAD RTRIM SECOND SHA1 SHA2 SHA256 SHA512 SIGN SIN " +
+    "SMALLINT SOUNDEX SPACE SPLIT SPLIT_PART SQRT STARTS_WITH STATEMENT_TIMESTAMP " +
+    "STDDEV STDDEV_POP STDDEV_SAMP STR_TO_DATE STRING_AGG STRING_TO_ARRAY STRPOS " +
+    "STUFF SUBDATE SUBSTR SUBSTRING SUM SYSDATE SYSDATETIME TAN TEXT TIME TIMESTAMP " +
+    "TIMESTAMPADD TIMESTAMPDIFF TO_CHAR TO_DATE TO_DAYS TO_HEX TO_ISO8601 TO_JSON " +
+    "TO_JSONB TO_NUMBER TO_TIMESTAMP TO_UNIXTIME TRANSACTION_TIMESTAMP TRANSLATE " +
+    "TRIM TRUNC TRUNCATE TRY_CAST TRY_CONVERT UCASE UNHEX UNIX_TIMESTAMP UNNEST " +
+    "UPPER UTC_DATE UTC_TIMESTAMP VAR_POP VAR_SAMP VARCHAR VARIANCE WEEK WEEKDAY " +
+    "WEEKOFYEAR WIDTH_BUCKET YEAR YEAR_OF_WEEK",
+);
 
 // Words never taken for a column when bare. Deliberately narrow: an unrecognised
 // word is checked as a column, which can refuse a query but never admits one.
@@ -547,6 +603,11 @@ class FromClause {
 class Analysis {
   private readonly hidden: string[];
   private readonly allowed: string[] | undefined;
+  private readonly masked: string[];
+  // True while checking a select-list entry that is a bare column under its own name: the
+  // one place a masked column may appear, because there its output key is its name and the
+  // post-execution pipeline masks it.
+  private plain = false;
   private readonly match: Map<number, number>;
 
   constructor(
@@ -557,6 +618,7 @@ class Analysis {
     const rules = policy.objectRules?.fieldRules;
     this.hidden = [...(rules?.hiddenFields ?? [])];
     this.allowed = rules?.allowedFields;
+    this.masked = (rules?.maskedFields ?? []).map((m) => m.field);
     this.match = this.matchParens();
   }
 
@@ -631,14 +693,17 @@ class Analysis {
       for (let idx = start + 1; idx < end; idx++) {
         if (toks[idx]!.isWord("SELECT", "TABLE")) throw new Unsupported("subquery");
       }
-      if (scope.refs.length === 0) return { allowed: true };
-      const ref = scope.refs[0]!;
-      const access = validateAccess(ref.table ?? "", this.policy);
-      if (!access.allowed) return access;
-      // A supplied object name must name the table the query reads; otherwise the
-      // object checked is not the object read.
-      if (this.objectName !== undefined && !sameObject(this.objectName, ref.path)) {
-        return { allowed: false, reason: OBJECT_MISMATCH_REASON };
+      // A query with no FROM still has its select list and clauses checked below:
+      // SELECT pg_read_file('...') reads no table but is not harmless.
+      if (scope.refs.length > 0) {
+        const ref = scope.refs[0]!;
+        const access = validateAccess(ref.table ?? "", this.policy);
+        if (!access.allowed) return access;
+        // A supplied object name must name the table the query reads; otherwise the
+        // object checked is not the object read.
+        if (this.objectName !== undefined && !sameObject(this.objectName, ref.path)) {
+          return { allowed: false, reason: OBJECT_MISMATCH_REASON };
+        }
       }
     }
 
@@ -672,12 +737,38 @@ class Analysis {
       if (SKIPPED_TAIL.has(word)) {
         this.checkSkippedTail(word, a, b);
       } else if (word === "ORDER") {
+        this.checkPositions(a, b, start + 1, selectEnd, scope);
         this.checkOrderBy(a, b, scope, aliases);
       } else {
+        if (word === "GROUP") this.checkPositions(a, b, start + 1, selectEnd, scope);
         this.walk(a, b, scope);
       }
     }
     return { allowed: true };
+  }
+
+  /**
+   * Refuse `ORDER BY 4` or `GROUP BY 4` over a select list holding a star.
+   *
+   * A number there names an output column by position. Behind `*` or `t.*` the check
+   * cannot tell which column that is, and sorting or grouping by a hidden column reveals
+   * its values through the order of the rows it returns.
+   */
+  private checkPositions(
+    start: number,
+    end: number,
+    listStart: number,
+    listEnd: number,
+    scope: Scope,
+  ): void {
+    const toks = this.toks;
+    const entries = this.entries(this.skipModifiers(listStart, listEnd, scope), listEnd);
+    if (!entries.some(([, b]) => toks[b - 1]!.isPunct("*"))) return;
+    for (const [a, b] of this.entries(start, end)) {
+      let k = b;
+      while (k > a && toks[k - 1]!.isWord("ASC", "DESC", "FIRST", "LAST", "NULLS")) k -= 1;
+      if (k - a === 1 && toks[a]!.kind === "number") throw new Unsupported(POSITION_CONSTRUCT);
+    }
   }
 
   /**
@@ -923,8 +1014,22 @@ class Analysis {
   }
 
   /** Check a table-qualified column against both field rules. */
+  /**
+   * Refuse a masked column anywhere but a bare select-list column.
+   *
+   * Masking is applied to the result by key. Under an alias, inside a function or inside
+   * JSON the value comes back under another key, unmasked; in WHERE, ORDER BY or a join it
+   * is compared, so the rows returned reveal it.
+   */
+  private checkMasked(name: string): void {
+    if (!this.plain && this.masked.some((m) => fieldNameMatches(m, name))) {
+      throw new Unsupported(MASKED_CONSTRUCT);
+    }
+  }
+
   private checkName(name: string): void {
     if (this.hidden.some((h) => fieldNameMatches(h, name))) throw new FieldDenied();
+    this.checkMasked(name);
     if (this.allowed !== undefined && !this.allowed.some((a) => allowedFieldMatches(a, name))) {
       throw new FieldDenied();
     }
@@ -933,6 +1038,7 @@ class Analysis {
   /** Check a column whose table is unknown: only an unqualified entry can allow it. */
   private checkUnresolved(col: string): void {
     if (this.hidden.some((h) => fieldNameMatches(h, col))) throw new FieldDenied();
+    this.checkMasked(col);
     if (
       this.allowed !== undefined &&
       !this.allowed.some((a) => !a.includes(".") && fieldNameMatches(a, col))
@@ -1035,6 +1141,7 @@ class Analysis {
         if (j === i && tok.isWord("OVER") && i > start && toks[i - 1]!.isPunct(")")) {
           windows.add(i + 1);
         }
+        this.checkFunction(parts);
         i = j + 1; // a function name; its arguments are walked
         continue;
       }
@@ -1062,6 +1169,35 @@ class Analysis {
       this.checkColumn(ref, lastPart.text);
       ends.add(j);
       i = j + 1;
+    }
+  }
+
+  /**
+   * Refuse a call to a function that is not on the allow-list.
+   *
+   * A keyword followed by `(` is syntax rather than a call (CAST, ROW, IN, OVER, a date
+   * part such as YEAR). A quoted name must match a listed name exactly, since the engine
+   * does not fold it; an unquoted one is ASCII case-insensitive. A qualifier is allowed
+   * only when it is `pg_catalog`.
+   */
+  private checkFunction(parts: Tok[]): void {
+    const leaf = parts[parts.length - 1]!;
+    if (
+      parts.length === 1 &&
+      leaf.kind === "word" &&
+      (KEYWORDS.has(leaf.upper) || RESERVED.has(leaf.upper) || DATE_PARTS.has(leaf.upper))
+    ) {
+      return;
+    }
+    if (parts.slice(0, -1).some((p) => p.fold !== "pg_catalog")) {
+      throw new Unsupported(FUNCTION_CONSTRUCT);
+    }
+    const name = leaf.kind === "word" ? leaf.upper : asciiUpper(leaf.text);
+    if (
+      !ALLOWED_FUNCTIONS.has(name) ||
+      (leaf.kind !== "word" && leaf.text !== asciiLower(leaf.text))
+    ) {
+      throw new Unsupported(FUNCTION_CONSTRUCT);
     }
   }
 
@@ -1373,6 +1509,15 @@ class Analysis {
         continue;
       }
       const [exprEnd, alias] = this.entryAlias(a, b);
+      if (this.isPlainColumn(a, exprEnd, alias)) {
+        this.plain = true;
+        try {
+          this.walk(a, exprEnd, scope);
+        } finally {
+          this.plain = false;
+        }
+        continue;
+      }
       if (alias !== undefined && exprEnd === b - 1) {
         // An alias without AS cannot be told from an unknown prefix operator
         // applied to a column (MySQL's BINARY ssn), so it must not name a
@@ -1384,6 +1529,16 @@ class Analysis {
   }
 
   /** The table of a select-list entry that is exactly `t.*`, else undefined. */
+  /** Whether [a, b) is `col` or `t.col`, unaliased or aliased to its own name. */
+  private isPlainColumn(a: number, b: number, alias: Tok | undefined): boolean {
+    const toks = this.toks;
+    if ((b - a) % 2 === 0 || !toks[b - 1]!.isIdent) return false;
+    for (let k = a; k < b - 1; k += 2) {
+      if (!toks[k]!.isIdent || !toks[k + 1]!.isPunct(".")) return false;
+    }
+    return alias === undefined || alias.fold === toks[b - 1]!.fold;
+  }
+
   private qualifiedStar(a: number, b: number, scope: Scope): Ref | undefined {
     const toks = this.toks;
     if (b - a < 3 || (b - a) % 2 === 0 || !toks[b - 1]!.isPunct("*")) return undefined;

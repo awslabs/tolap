@@ -23,6 +23,34 @@ All notable changes to TOLAP are documented in this file. The format follows
   clear text. Refused queries get the reason
   `query uses a construct the pre-execution check cannot resolve: whole-row reference`.
   `SELECT t.*` and `SELECT *` are unchanged. Applies to all three SDKs.
+- The SQL pre-check allows only functions on a shared allow-list
+  (`fixtures/enforcement/sql-allowed-functions.json`, 310 standard functions). Any other
+  call is refused with `function not on the allowed list`. Before this,
+  `query_to_xml('SELECT ssn FROM patients', ...)` and `table_to_xml('patients', ...)` returned
+  hidden columns, and server functions such as `pg_read_file` ran. User-defined and
+  schema-qualified functions (other than `pg_catalog.`) are now refused.
+- A query with no `FROM` clause skipped the reference check entirely, so
+  `SELECT pg_read_file('/etc/passwd')` was allowed. It is now checked like any other query.
+- `maskedFields` could be bypassed with any alias or expression: `SELECT email AS contact`,
+  `lower(email)`, `json_build_object('e', email)` and `string_agg(email, ',')` all returned the
+  raw value, because masking is applied by key. A masked column is now allowed only as a
+  plain select-list column (`email`, `t.email`, `email AS email`); anywhere else, including
+  `WHERE`, `ORDER BY` and joins, the query is refused with
+  `masked field outside a plain column`.
+- `ORDER BY` / `GROUP BY` by column position is refused when the select list holds `*`
+  (`column position behind a star`): `SELECT * ... ORDER BY 4` sorted by a hidden column.
+- A new integration suite runs 60 attack queries (`fixtures/enforcement/sql-leak-oracle.json`)
+  against real Postgres and MySQL in both enforcement modes and fails if any output holds a
+  hidden or masked value.
+
+### Fixed
+- Python: `prepare_sql_query(..., mode=post_only)` raised `TypeError` for any policy without
+  `rowFilters`. TypeScript and .NET were unaffected.
+- `prepare_sql_query` / `prepareSqlQuery` / `PrepareSqlQuery` refused
+  `extract(year FROM col)`, `substring(s FROM 2)` and `trim(... FROM s)` with
+  `object not in allowed set`, because the table lookup read the `FROM` inside the function
+  as the query's table. `extract_table_name` / `extractTableName` / `ExtractTableName` now
+  skip those functions' arguments.
 
 ## 1.2.0 — 2026-09-29
 
