@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@langchain/core": "~1.2",
-    "@mastra/core": "~1.55",
+    "@mastra/core": "~1.58",
     "@modelcontextprotocol/sdk": "~1.32",
     "@openai/agents": "~0.14",
     "@aws/tolap-core": "file:../../sdk/typescript/packages/core",

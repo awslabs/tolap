@@ -9,7 +9,7 @@ framework expects and routes data access through the same function
 | [`mcp-server-example.ts`](mcp-server-example.ts) | `@modelcontextprotocol/sdk` 1.30 | `registerTool` handler |
 | [`langchain-example.ts`](langchain-example.ts) | `@langchain/core` 1.2 | `tool()` function |
 | [`vercel-ai-example.ts`](vercel-ai-example.ts) | `ai` 7.0 | `tool({ execute })` |
-| [`mastra-example.ts`](mastra-example.ts) | `@mastra/core` 1.55 | `createTool({ execute })` |
+| [`mastra-example.ts`](mastra-example.ts) | `@mastra/core` 1.58 | `createTool({ execute })` |
 | [`openai-agents-example.ts`](openai-agents-example.ts) | `@openai/agents` 0.14 | `tool({ execute })` |
 
 ## Not a framework integration: choosing where enforcement happens
