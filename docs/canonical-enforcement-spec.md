@@ -1021,6 +1021,19 @@ so integrators can compensate and so nobody mistakes them for guarantees.
   strictly subtractive by design, so a manipulated or malfunctioning judge cannot
   widen access — but neither can it be relied on to catch a given case. Treat it as a
   detection layer over the deterministic three, never as one of them.
+- **The SQL pre-execution check is a refusal list.** It refuses the constructs it
+  models: whole-row references, unlisted functions, masked columns outside a plain
+  select-list entry, positions behind a star, column alias lists, and so on. A construct
+  it does not model is not refused. Each bypass reported so far was such a construct. The
+  column shield (§4, "The column shield") removes this dependency: given each table's
+  columns, the database only ever sees subqueries that hold what the policy allows. The
+  shield is opt-in and has limits of its own:
+  - masks with no exact SQL form (`hash`, other dialects, a filtered column) are still
+    enforced only by the pre-check and the post pass;
+  - a row filter on a hidden column yields no rows;
+  - a column missing from the supplied map is not selected.
+
+  Integrators whose SQL comes from an agent SHOULD supply the column map.
 - **HMAC signing only.** Every verifier holds a key that can also sign, so a
   compromised verifier can mint contexts. `ed25519` is in the schema's algorithm
   enum and unimplemented in all three SDKs; selecting it fails loudly rather than

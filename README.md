@@ -278,6 +278,66 @@ to.
 See [`examples/python/enforcement_mode_example.py`](examples/python/enforcement_mode_example.py)
 for a runnable side-by-side comparison.
 
+### Shielding every table a query reads
+
+The pre-execution check refuses SQL it recognises as unsafe. SQL has more constructs than any
+check can list, and each bypass reported so far was one the check didn't yet model: whole-row
+references, functions that read tables by name, aliased masked columns, column alias lists.
+The **column shield** closes that whole class rather than patching one construct at a time.
+
+Give the preparation step each table's columns (`table_columns` in Python, `tableColumns` in
+TypeScript and .NET), for example from `information_schema.columns`. TOLAP then replaces every
+table the query reads with a subquery that holds only what the policy allows:
+
+```sql
+SELECT email AS contact FROM patients p
+-- becomes
+SELECT email AS contact
+FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email"
+      FROM patients WHERE ("region" = 'us-east')) p
+```
+
+In the subquery:
+
+- hidden columns aren't there;
+- masks are already applied, and match the post pass byte for byte;
+- excluded rows are already filtered out.
+
+Whatever the query then does with the table's name (`p::text`, `to_json(p)`, an alias, a
+column alias list, `ORDER BY 4`), it only reaches what the policy allows. This was verified
+against live PostgreSQL and MySQL **with the pre-execution check switched off**: 147 attack
+queries, and no protected value came back.
+
+It fails closed. A table missing from your column map, a construct the table locator doesn't
+model (CTEs, `UNION`, subqueries outside `FROM`, `LATERAL`, several statements) or an unknown
+dialect refuses the query rather than running it unshielded.
+
+What to know before relying on it:
+
+- **It's opt-in.** Without a column map nothing changes. Combining a map with `postOnly` is
+  an error, because `postOnly` promises your SQL untouched.
+- **It adds to the other checks and replaces none of them.** The pre-execution check still
+  runs, and **the post pass is still mandatory**.
+- **Some masks aren't written in SQL**, so the shield passes those columns through and the
+  pre-execution check and post pass enforce them as before. This covers:
+  - `hash`, because its salt must never appear in a statement;
+  - every mask on dialects other than PostgreSQL and MySQL;
+  - mask settings with no safe SQL literal;
+  - a masked column that a row filter compares.
+
+  These columns are listed in `postMaskedColumns`.
+- **A row filter on a hidden column returns zero rows.** The filter is applied inside the
+  subquery, but the post pass then finds the column absent and drops each row. That fails
+  closed, but don't hide a column you filter on.
+- **Your column map has to be current.** A column added after you read the schema is not
+  selected. A dropped column fails the query at the database.
+- **Mask lengths follow the database's text form.** On non-text columns the preserved
+  length is that of the engine's text rendering. TypeScript and .NET count lengths in UTF-16
+  units, as their masks already do.
+
+The full rules are in the
+[spec](docs/canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
 ## How It Works
 
 1. **Write a policy.** Plain JSON, saying what a user, group or role may reach, object by object.
@@ -763,6 +823,11 @@ v1.0 policies.
   context can't be pointed at something else. Delegation chains only narrow, so a sub-agent
   can't hand itself more authority than it was given. Opt-in, and remember the purpose is
   caller-asserted.
+- **SQL checks are refusal lists unless you shield.** Without a column map, the pre-execution
+  check refuses the SQL constructs it knows are unsafe, which is only as complete as the list
+  of constructs it models. With a column map, the
+  [column shield](#shielding-every-table-a-query-reads) makes the database itself return only
+  what the policy allows. If your queries come from an agent, use the shield.
 - **The schema won't let you skip the audit fields.** Who granted it, when, and why are
   required on every assignment. That's a constraint on the *stored* document, so validate
   against the schema in your store — the SDK won't reject an assignment missing them at load

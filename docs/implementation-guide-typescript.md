@@ -292,7 +292,20 @@ The shield is in addition to the other checks. The pre-execution check still run
 **the post pass is still mandatory**. Some masks are not written in SQL: `hash` (its salt
 never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
 a column a row filter compares. Those columns pass through and are listed in
-`prep.postMaskedColumns` for the post pass to mask. See the
+`prep.postMaskedColumns` for the post pass to mask. 
+Before relying on it:
+
+- **A row filter on a hidden column returns zero rows.** The filter runs inside the subquery,
+  then the post pass finds the column absent and drops every row (fail-closed).
+- **Keep the column map current.** A column added after you read the schema is not
+  selected, and a dropped column fails the query at the database. Reload the map when the
+  schema changes.
+- **Mask lengths follow the engine's text form** for non-text columns.
+- **The locator refuses what it does not model**, rather than running it unshielded: CTEs,
+  set operations, subqueries outside `FROM`, `LATERAL`, `TABLESAMPLE`, set-returning
+  functions in `FROM`, and several statements.
+
+See the
 [canonical spec](canonical-enforcement-spec.md#the-column-shield-tablecolumns).
 
 ### A result shape the pipeline cannot inspect is denied
