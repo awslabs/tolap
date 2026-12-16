@@ -1,0 +1,1589 @@
+{
+  "description": "The SQL shield: with tableColumns supplied, prepare replaces every table a query reads with a subquery holding only the policy's visible columns, masks applied in SQL and row filters pushed inside. Each case pins the exact shielded text, the row filters left to the post-execution pipeline (by index into the policy's rowFilters) and the masked columns passed through unmasked, or the refusal reason, or that the call throws for a malformed tableColumns or the postOnly mode.",
+  "notes": "Consumed by sdk/python/tests/test_sql_shield.py, sdk/typescript/packages/core/tests/sql-shield.test.ts and sdk/dotnet/tests/Tolap.Core.Tests/SqlShieldTests.cs, each asserting the case count. The live counterpart, fixtures/enforcement/sql-shield-oracle.json, runs the shield against real engines. A case without tableColumns uses the top-level tableColumns.",
+  "tableColumns": {
+    "patients": [
+      "id",
+      "full_name",
+      "email",
+      "ssn",
+      "date_of_birth",
+      "region",
+      "status"
+    ],
+    "encounters": [
+      "id",
+      "patient_id",
+      "occurred_at",
+      "region",
+      "status"
+    ],
+    "diagnoses": [
+      "id",
+      "encounter_id",
+      "icd10",
+      "region",
+      "status"
+    ]
+  },
+  "policies": [
+    {
+      "name": "main",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              },
+              {
+                "field": "full_name",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 2,
+                  "showLast": 1
+                }
+              }
+            ]
+          },
+          "rowFilters": [
+            {
+              "field": "region",
+              "operator": "equals",
+              "value": "us-east"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "noFilters",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              },
+              {
+                "field": "full_name",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 2,
+                  "showLast": 1
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "hashEmail",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "hash"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "maskVariety",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "redact"
+              },
+              {
+                "field": "full_name",
+                "maskType": "null"
+              },
+              {
+                "field": "status",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 3,
+                  "showLast": 3
+                }
+              },
+              {
+                "field": "region",
+                "maskType": "partial",
+                "parameters": {
+                  "showLast": 3,
+                  "maskChar": "#"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "maskNoSqlForm",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "'"
+                }
+              },
+              {
+                "field": "full_name",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "\\"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "mostRestrictive",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 1
+                }
+              },
+              {
+                "field": "patients.email",
+                "maskType": "redact"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "filterOnMasked",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              },
+              {
+                "field": "full_name",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 2,
+                  "showLast": 1
+                }
+              }
+            ]
+          },
+          "rowFilters": [
+            {
+              "field": "email",
+              "operator": "isNotNull"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "allowedFields",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "allowedFields": [
+              "patients.id",
+              "patients.email",
+              "encounters.*",
+              "region"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "qualifiedRules",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "patients.status"
+            ],
+            "maskedFields": [
+              {
+                "field": "encounters.region",
+                "maskType": "redact"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "filters",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              },
+              {
+                "field": "full_name",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 2,
+                  "showLast": 1
+                }
+              }
+            ]
+          },
+          "rowFilters": [
+            {
+              "field": "status",
+              "operator": "notEquals",
+              "value": "deleted"
+            },
+            {
+              "field": "region",
+              "operator": "contains",
+              "value": "us"
+            },
+            {
+              "field": "encounters.patient_id",
+              "operator": "in",
+              "values": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "field": "patients.nonexistent",
+              "operator": "equals",
+              "value": 1
+            },
+            {
+              "field": "nowhere",
+              "operator": "isNull"
+            },
+            {
+              "field": "region",
+              "operator": "like",
+              "value": "us-%"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "allHidden",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "*"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "limited",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              },
+              {
+                "field": "full_name",
+                "maskType": "partial",
+                "parameters": {
+                  "showFirst": 2,
+                  "showLast": 1
+                }
+              }
+            ]
+          },
+          "rowFilters": [
+            {
+              "field": "region",
+              "operator": "equals",
+              "value": "us-east"
+            }
+          ]
+        },
+        "limits": {
+          "maxResults": 10
+        }
+      }
+    },
+    {
+      "name": "unrestricted",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "hiddenObjects": [
+            "diagnoses"
+          ]
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "postgres-select-star",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-alias-keeps-alias",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT email AS contact FROM patients p",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "postgres-as-alias",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT p.full_name FROM patients AS p",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.full_name FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS p",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-join",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT p.id, e.status FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id, e.status FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) e ON e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-comma-join",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT p.id FROM patients p, encounters e WHERE e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p, (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) e WHERE e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-derived",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM (SELECT * FROM patients) d",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-nested-derived",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT x.id FROM (SELECT d.id FROM (SELECT id FROM patients) d) x",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT x.id FROM (SELECT d.id FROM (SELECT id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d) x",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-self-join",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT a.id FROM patients a JOIN patients b ON a.id = b.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT a.id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) a JOIN (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) b ON a.id = b.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-hash-passes-through",
+      "policy": "hashEmail",
+      "dialect": "postgres",
+      "query": "SELECT email FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email FROM (SELECT \"id\", \"full_name\", \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "postgres-mask-variety",
+      "policy": "maskVariety",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", CAST(NULL AS TEXT) AS \"full_name\", CASE WHEN \"email\" IS NULL THEN NULL ELSE '[REDACTED]' END AS \"email\", \"ssn\", \"date_of_birth\", CASE WHEN \"region\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"region\" AS TEXT)) <= 3 THEN REPEAT('#', CHAR_LENGTH(CAST(\"region\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"region\" AS TEXT), 0), REPEAT('#', CHAR_LENGTH(CAST(\"region\" AS TEXT)) - 3), RIGHT(CAST(\"region\" AS TEXT), 3)) END AS \"region\", CASE WHEN \"status\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"status\" AS TEXT)) <= 6 THEN REPEAT('*', CHAR_LENGTH(CAST(\"status\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"status\" AS TEXT), 3), REPEAT('*', CHAR_LENGTH(CAST(\"status\" AS TEXT)) - 6), RIGHT(CAST(\"status\" AS TEXT), 3)) END AS \"status\" FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-mask-no-sql-form",
+      "policy": "maskNoSqlForm",
+      "dialect": "postgres",
+      "query": "SELECT email, full_name FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email, full_name FROM (SELECT \"id\", \"full_name\", \"email\", \"ssn\", \"date_of_birth\", \"region\", \"status\" FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.full_name",
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "postgres-most-restrictive-mask",
+      "policy": "mostRestrictive",
+      "dialect": "postgres",
+      "query": "SELECT email FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email FROM (SELECT \"id\", \"full_name\", CASE WHEN \"email\" IS NULL THEN NULL ELSE '[REDACTED]' END AS \"email\", \"ssn\", \"date_of_birth\", \"region\", \"status\" FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-filter-on-masked",
+      "policy": "filterOnMasked",
+      "dialect": "postgres",
+      "query": "SELECT email, region FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email, region FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"email\" IS NOT NULL)) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "postgres-allowed-fields",
+      "policy": "allowedFields",
+      "dialect": "postgres",
+      "query": "SELECT p.id, e.region FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id, e.region FROM (SELECT \"id\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"region\" FROM patients) p JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters) e ON e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-qualified-rules",
+      "policy": "qualifiedRules",
+      "dialect": "postgres",
+      "query": "SELECT p.id, e.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id, e.id FROM (SELECT \"id\", \"full_name\", \"email\", \"ssn\", \"date_of_birth\", CASE WHEN \"region\" IS NULL THEN NULL ELSE '[REDACTED]' END AS \"region\" FROM patients) p JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", CASE WHEN \"region\" IS NULL THEN NULL ELSE '[REDACTED]' END AS \"region\" FROM encounters) e ON e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-filters",
+      "policy": "filters",
+      "dialect": "postgres",
+      "query": "SELECT p.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE ((\"status\" <> 'deleted' OR \"status\" IS NULL)) AND (\"region\" LIKE 'us-%')) p JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE ((\"status\" <> 'deleted' OR \"status\" IS NULL)) AND (\"patient_id\" IN (1, 2, 3)) AND (\"region\" LIKE 'us-%')) e ON e.patient_id = p.id",
+        "unpushableFilters": [
+          1,
+          3,
+          4
+        ],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-limit-appended",
+      "policy": "limited",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients LIMIT 10",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-limit-clamped",
+      "policy": "limited",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients LIMIT 500",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients LIMIT 10",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-unrestricted",
+      "policy": "unrestricted",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", \"full_name\", \"email\", \"ssn\", \"date_of_birth\", \"region\", \"status\" FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-trailing-semicolon",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients;",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients;",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-group-order",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT region, count(*) FROM patients GROUP BY region ORDER BY region",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT region, count(*) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients GROUP BY region ORDER BY region",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-select-star",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-alias-keeps-alias",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT email AS contact FROM patients p",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "mysql-as-alias",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT p.full_name FROM patients AS p",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.full_name FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS p",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-join",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT p.id, e.status FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id, e.status FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p JOIN (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE (`region` = 'us-east')) e ON e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-comma-join",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT p.id FROM patients p, encounters e WHERE e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p, (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE (`region` = 'us-east')) e WHERE e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-derived",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT * FROM (SELECT * FROM patients) d",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients) d",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-nested-derived",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT x.id FROM (SELECT d.id FROM (SELECT id FROM patients) d) x",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT x.id FROM (SELECT d.id FROM (SELECT id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients) d) x",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-self-join",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT a.id FROM patients a JOIN patients b ON a.id = b.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT a.id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) a JOIN (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) b ON a.id = b.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-hash-passes-through",
+      "policy": "hashEmail",
+      "dialect": "mysql",
+      "query": "SELECT email FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email FROM (SELECT `id`, `full_name`, `email`, `date_of_birth`, `region`, `status` FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "mysql-mask-variety",
+      "policy": "maskVariety",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, CAST(NULL AS CHAR) AS `full_name`, CASE WHEN `email` IS NULL THEN NULL ELSE '[REDACTED]' END AS `email`, `ssn`, `date_of_birth`, CASE WHEN `region` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`region` AS CHAR)) <= 3 THEN REPEAT('#', CHAR_LENGTH(CAST(`region` AS CHAR))) ELSE CONCAT(LEFT(CAST(`region` AS CHAR), 0), REPEAT('#', CHAR_LENGTH(CAST(`region` AS CHAR)) - 3), RIGHT(CAST(`region` AS CHAR), 3)) END AS `region`, CASE WHEN `status` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`status` AS CHAR)) <= 6 THEN REPEAT('*', CHAR_LENGTH(CAST(`status` AS CHAR))) ELSE CONCAT(LEFT(CAST(`status` AS CHAR), 3), REPEAT('*', CHAR_LENGTH(CAST(`status` AS CHAR)) - 6), RIGHT(CAST(`status` AS CHAR), 3)) END AS `status` FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-mask-no-sql-form",
+      "policy": "maskNoSqlForm",
+      "dialect": "mysql",
+      "query": "SELECT email, full_name FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email, full_name FROM (SELECT `id`, `full_name`, `email`, `ssn`, `date_of_birth`, `region`, `status` FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.full_name",
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "mysql-most-restrictive-mask",
+      "policy": "mostRestrictive",
+      "dialect": "mysql",
+      "query": "SELECT email FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email FROM (SELECT `id`, `full_name`, CASE WHEN `email` IS NULL THEN NULL ELSE '[REDACTED]' END AS `email`, `ssn`, `date_of_birth`, `region`, `status` FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-filter-on-masked",
+      "policy": "filterOnMasked",
+      "dialect": "mysql",
+      "query": "SELECT email, region FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT email, region FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`email` IS NOT NULL)) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "mysql-allowed-fields",
+      "policy": "allowedFields",
+      "dialect": "mysql",
+      "query": "SELECT p.id, e.region FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id, e.region FROM (SELECT `id`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `region` FROM patients) p JOIN (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters) e ON e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-qualified-rules",
+      "policy": "qualifiedRules",
+      "dialect": "mysql",
+      "query": "SELECT p.id, e.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id, e.id FROM (SELECT `id`, `full_name`, `email`, `ssn`, `date_of_birth`, CASE WHEN `region` IS NULL THEN NULL ELSE '[REDACTED]' END AS `region` FROM patients) p JOIN (SELECT `id`, `patient_id`, `occurred_at`, CASE WHEN `region` IS NULL THEN NULL ELSE '[REDACTED]' END AS `region` FROM encounters) e ON e.patient_id = p.id",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-filters",
+      "policy": "filters",
+      "dialect": "mysql",
+      "query": "SELECT p.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT p.id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE ((`status` <> 'deleted' OR `status` IS NULL))) p JOIN (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE ((`status` <> 'deleted' OR `status` IS NULL)) AND (`patient_id` IN (1, 2, 3))) e ON e.patient_id = p.id",
+        "unpushableFilters": [
+          1,
+          3,
+          4,
+          5
+        ],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-limit-appended",
+      "policy": "limited",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients LIMIT 10",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-limit-clamped",
+      "policy": "limited",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients LIMIT 500",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients LIMIT 10",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-unrestricted",
+      "policy": "unrestricted",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, `full_name`, `email`, `ssn`, `date_of_birth`, `region`, `status` FROM patients) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-trailing-semicolon",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients;",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients;",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-group-order",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT region, count(*) FROM patients GROUP BY region ORDER BY region",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT region, count(*) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients GROUP BY region ORDER BY region",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-schema-qualified-unaliased",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM public.patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM public.patients WHERE (\"region\" = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "postgres-quoted-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM \"patients\"",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: FROM clause"
+      }
+    },
+    {
+      "name": "postgres-quoted-schema-and-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM \"public\".\"patients\" p",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: FROM clause"
+      }
+    },
+    {
+      "name": "postgres-comment-inside-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM public/* c */.patients",
+      "expected": {
+        "allowed": false,
+        "reason": "object not in allowed set"
+      }
+    },
+    {
+      "name": "postgres-uppercase-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM PATIENTS",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM PATIENTS WHERE (\"region\" = 'us-east')) AS PATIENTS",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-backtick-name",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT * FROM `patients`",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM `patients` WHERE (`region` = 'us-east')) AS `patients`",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "mysql-db-qualified",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT * FROM tolap_integration_test.patients",
+      "tableColumns": {
+        "tolap_integration_test.patients": [
+          "id",
+          "full_name",
+          "email",
+          "ssn",
+          "date_of_birth",
+          "region",
+          "status"
+        ],
+        "encounters": [
+          "id",
+          "patient_id",
+          "occurred_at",
+          "region",
+          "status"
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM tolap_integration_test.patients WHERE (`region` = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "ansi-masks-left-to-post",
+      "policy": "main",
+      "dialect": "ansi",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", \"full_name\", \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.full_name",
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "trino-masks-left-to-post",
+      "policy": "main",
+      "dialect": "trino",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", \"full_name\", \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.full_name",
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "sqlserver-masks-left-to-post",
+      "policy": "main",
+      "dialect": "sqlserver",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT [id], [full_name], [email], [date_of_birth], [region], [status] FROM patients WHERE ([region] = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.full_name",
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "sqlserver-top-clamp",
+      "policy": "limited",
+      "dialect": "sqlserver",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": true,
+        "query": "SELECT TOP 10 * FROM (SELECT [id], [full_name], [email], [date_of_birth], [region], [status] FROM patients WHERE ([region] = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": [
+          "patients.full_name",
+          "patients.email"
+        ]
+      }
+    },
+    {
+      "name": "sqlserver-brackets",
+      "policy": "main",
+      "dialect": "sqlserver",
+      "query": "SELECT * FROM [patients]",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: FROM clause"
+      }
+    },
+    {
+      "name": "denied-unknown-dialect",
+      "policy": "main",
+      "dialect": "oracle",
+      "query": "SELECT * FROM patients",
+      "expected": {
+        "allowed": false,
+        "reason": "query cannot be shielded: the dialect is not recognized"
+      }
+    },
+    {
+      "name": "denied-table-not-listed",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM encounters",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "full_name",
+          "email",
+          "ssn",
+          "date_of_birth",
+          "region",
+          "status"
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query cannot be shielded: no unambiguous column list for table encounters"
+      }
+    },
+    {
+      "name": "denied-ambiguous-key",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "a.patients": [
+          "id",
+          "full_name",
+          "email",
+          "ssn",
+          "date_of_birth",
+          "region",
+          "status"
+        ],
+        "b.patients": [
+          "id",
+          "full_name",
+          "email",
+          "ssn",
+          "date_of_birth",
+          "region",
+          "status"
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query cannot be shielded: no unambiguous column list for table patients"
+      }
+    },
+    {
+      "name": "most-specific-key-wins",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM public.patients",
+      "tableColumns": {
+        "patients": [
+          "id"
+        ],
+        "public.patients": [
+          "id",
+          "region"
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", \"region\" FROM public.patients WHERE (\"region\" = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "case-insensitive-key",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "PATIENTS": [
+          "id",
+          "region"
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", \"region\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+        "unpushableFilters": [],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "denied-quote-in-column-postgres",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "we\"ird"
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query cannot be shielded: column 'we\"ird' of patients contains this dialect's quote character"
+      }
+    },
+    {
+      "name": "quote-of-other-dialect-allowed",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "we\"ird"
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "query": "SELECT id FROM (SELECT `id`, `we\"ird` FROM patients) AS patients",
+        "unpushableFilters": [
+          0
+        ],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "denied-quote-in-column-mysql",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "we`ird"
+        ]
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query cannot be shielded: column 'we`ird' of patients contains this dialect's quote character"
+      }
+    },
+    {
+      "name": "denied-all-hidden",
+      "policy": "allHidden",
+      "dialect": "postgres",
+      "query": "SELECT 1 FROM patients",
+      "expected": {
+        "allowed": false,
+        "reason": "query references fields you do not have permission to access"
+      }
+    },
+    {
+      "name": "denied-hidden-object-by-precheck",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM diagnoses",
+      "expected": {
+        "allowed": false,
+        "reason": "object is hidden"
+      }
+    },
+    {
+      "name": "denied-modes-disagree",
+      "policy": "main",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients /*! , encounters */",
+      "expected": {
+        "allowed": false,
+        "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: tables that differ between engines"
+      }
+    },
+    {
+      "name": "denied-precheck-still-runs",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT ssn FROM patients",
+      "expected": {
+        "allowed": false,
+        "reason": "query references fields you do not have permission to access"
+      }
+    },
+    {
+      "name": "denied-precheck-masked-alias",
+      "policy": "hashEmail",
+      "dialect": "postgres",
+      "query": "SELECT email AS contact FROM patients",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "denied-with",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "WITH x AS (SELECT * FROM patients) SELECT * FROM x",
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: WITH"
+      }
+    },
+    {
+      "name": "spaces-in-column-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "first name"
+        ]
+      },
+      "expected": {
+        "allowed": true,
+        "query": "SELECT * FROM (SELECT \"id\", \"first name\" FROM patients) AS patients",
+        "unpushableFilters": [
+          0
+        ],
+        "postMaskedColumns": []
+      }
+    },
+    {
+      "name": "throws-post-only",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "mode": "postOnly",
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-string-columns",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": "id,email"
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-empty-columns",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": []
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-duplicate-column",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "id"
+        ]
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-duplicate-table",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id"
+        ],
+        "PATIENTS": [
+          "id"
+        ]
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-empty-table-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        " ": [
+          "id"
+        ]
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-control-character",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          "a\nb"
+        ]
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    },
+    {
+      "name": "throws-empty-column-name",
+      "policy": "main",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "tableColumns": {
+        "patients": [
+          "id",
+          ""
+        ]
+      },
+      "throws": true,
+      "expected": {
+        "throws": true
+      }
+    }
+  ]
+}

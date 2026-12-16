@@ -65,6 +65,7 @@ from dataclasses import dataclass, field as dataclass_field
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from tolap_core.enforcement import _field_name_matches
@@ -1703,6 +1704,13 @@ class SqlQueryPreparation:
     denial_reason: str | None = None
     rewritten: bool = False
     unpushable_filters: list[RowFilter] = dataclass_field(default_factory=list)
+    #: Whether every table the query reads was replaced by a shielding subquery (see
+    #: :mod:`tolap_core.sql_shield`). True only when ``table_columns`` was supplied.
+    shielded: bool = False
+    #: The masked columns (``table.column``) a shielding subquery passes through
+    #: unmasked because the mask has no SQL form there. The pre-execution check keeps
+    #: each to a plain select-list column and the post-execution pipeline masks it.
+    post_masked_columns: list[str] = dataclass_field(default_factory=list)
 
     @property
     def fully_pushed_down(self) -> bool:
@@ -1726,6 +1734,7 @@ def prepare_sql_query(
     object_name: str | None = None,
     dialect: SqlDialect | str | None = None,
     mode: SqlEnforcementMode | str | None = None,
+    table_columns: Mapping[str, Iterable[str]] | None = None,
 ) -> SqlQueryPreparation:
     """Run the pre-execution checks and rewrite a query for execution.
 
@@ -1769,6 +1778,18 @@ def prepare_sql_query(
     (spec section 7 fails closed on a missing field). That is fail-closed rather
     than a disclosure, but it surprises, so check
     :attr:`SqlQueryPreparation.unpushable_filters` and the projection together.
+
+    ``table_columns`` maps each table the query may read to its columns, exactly as
+    the database names them (``information_schema.columns`` lists them). Supplying it
+    turns on the **shield** (:mod:`tolap_core.sql_shield`): every table the query
+    reads is replaced by a subquery holding only the policy's visible columns, masks
+    applied and row filters pushed inside, so no construct in the query can return a
+    hidden column or an unmasked one. It is the strongest setting and the recommended
+    one. A query naming a table the map does not list is refused, as is any query the
+    shield cannot be built for; shielding is never silently skipped. It requires
+    :attr:`SqlEnforcementMode.rewrite_and_post` and a recognized dialect, and raises
+    ``ValueError`` for ``post_only`` (which promises the query untouched) or a
+    malformed map.
     """
     # Imported here rather than at module scope: enforcement imports nothing from
     # this module, and keeping the dependency one-directional at import time avoids
@@ -1779,6 +1800,16 @@ def prepare_sql_query(
     # Resolved before anything else so an unrecognized mode raises rather than
     # silently rewriting a query the caller asked not to be touched.
     resolved_mode = _coerce_mode(mode)
+    columns = None
+    if table_columns is not None:
+        from tolap_core.sql_shield import normalize_table_columns
+
+        if resolved_mode is SqlEnforcementMode.post_only:
+            raise ValueError(
+                "table_columns shields the query by rewriting it, and post_only promises "
+                "the query untouched; use rewrite_and_post"
+            )
+        columns = normalize_table_columns(table_columns)
 
     if not query or not query.strip():
         return SqlQueryPreparation.denied("query is empty", query)
@@ -1818,6 +1849,9 @@ def prepare_sql_query(
             ),
         )
 
+    if columns is not None:
+        return _prepare_shielded(query, policy, columns, dialect)
+
     rewritten = rewrite_query(query, policy, dialect=dialect)
 
     return SqlQueryPreparation(
@@ -1826,4 +1860,37 @@ def prepare_sql_query(
         denial_reason=None,
         rewritten=rewritten != query,
         unpushable_filters=unpushable_filters(policy, dialect=dialect),
+    )
+
+
+def _prepare_shielded(
+    query: str,
+    policy: EffectivePolicy,
+    table_columns: dict[str, list[str]],
+    dialect: SqlDialect | str | None,
+) -> SqlQueryPreparation:
+    """Shield a query that passed every pre-execution check, then clamp its limit.
+
+    The select-list and ``WHERE`` rewrites of :func:`rewrite_query` are not applied:
+    the subqueries already hold only visible columns and already apply the row
+    filters, to each table's own rows. The limit is clamped as usual.
+    """
+    from tolap_core.sql_shield import SHIELD_REASON_PREFIX, shield_query
+
+    profile = _resolve_profile(dialect)
+    if profile is None:
+        return SqlQueryPreparation.denied(
+            SHIELD_REASON_PREFIX + "the dialect is not recognized", query
+        )
+    result = shield_query(query.strip(), policy, table_columns, profile)
+    if result.query is None:
+        return SqlQueryPreparation.denied(result.denial_reason or "access denied", query)
+    shielded = _clamp_limit(result.query, policy, profile)
+    return SqlQueryPreparation(
+        allowed=True,
+        query=shielded,
+        rewritten=True,
+        unpushable_filters=result.unpushable_filters,
+        shielded=True,
+        post_masked_columns=result.post_masked_columns,
     )
