@@ -1,6 +1,6 @@
 {
   "description": "The SQL shield: with tableColumns supplied, prepare replaces every table a query reads with a subquery holding only the policy's visible columns, masks applied in SQL and row filters pushed inside. Each case pins the exact shielded text, the row filters left to the post-execution pipeline (by index into the policy's rowFilters) and the masked columns passed through unmasked, or the refusal reason, or that the call throws for a malformed tableColumns or the postOnly mode.",
-  "notes": "Consumed by sdk/python/tests/test_sql_shield.py, sdk/typescript/packages/core/tests/sql-shield.test.ts and sdk/dotnet/tests/Tolap.Core.Tests/SqlShieldTests.cs, each asserting the case count. The live counterpart, fixtures/enforcement/sql-shield-oracle.json, runs the shield against real engines. A case without tableColumns uses the top-level tableColumns.",
+  "notes": "Consumed by sdk/python/tests/test_sql_shield.py, sdk/typescript/packages/core/tests/sql-shield.test.ts and sdk/dotnet/tests/Tolap.Mcp.Tests/SqlShieldTests.cs, each asserting the case count. The live counterpart, fixtures/enforcement/sql-shield-oracle.json, runs the shield against real engines. A case without tableColumns uses the top-level tableColumns.",
   "tableColumns": {
     "patients": [
       "id",

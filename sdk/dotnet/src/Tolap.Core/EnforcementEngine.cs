@@ -1017,7 +1017,7 @@ public static class EnforcementEngine
     /// Whether a policy field reference and a key are both qualified, by different objects.
     /// Used by row filters (issue #32) and by <see cref="AllowedFieldMatches"/> (issue #36).
     /// </summary>
-    private static bool QualifiersConflict(string fieldName, string key)
+    internal static bool QualifiersConflict(string fieldName, string key)
     {
         var fieldQualifier = ObjectQualifier(fieldName);
         var keyQualifier = ObjectQualifier(key);

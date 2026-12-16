@@ -376,6 +376,43 @@ public sealed class SqlQueryRewriter : ISqlQueryRewriter
     }
 
     /// <summary>
+    /// Shields a query that passed every pre-execution check, then clamps its limit.
+    /// </summary>
+    /// <remarks>
+    /// Every table the query reads is replaced by a subquery holding only the policy's
+    /// visible columns, masks applied and row filters pushed inside (see
+    /// <see cref="SqlQueryShield"/>). The select-list and <c>WHERE</c> rewrites of
+    /// <see cref="RewriteQuery"/> are not applied: the subqueries already do that work, to
+    /// each table's own rows. An unrecognized dialect refuses the query rather than running
+    /// it unshielded. <paramref name="tableColumns"/> must come from
+    /// <see cref="SqlQueryShield.NormalizeTableColumns"/>.
+    /// </remarks>
+    public SqlShieldResult ShieldQuery(
+        string query,
+        EffectivePolicy policy,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tableColumns,
+        SqlDialect? dialect = null)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(tableColumns);
+        var profile = ProfileFor(dialect);
+        if (profile is null)
+        {
+            return new SqlShieldResult(
+                null, SqlQueryShield.ShieldReasonPrefix + "the dialect is not recognized", [], []);
+        }
+        var result = SqlQueryShield.Shield(
+            query.Trim(),
+            policy,
+            tableColumns,
+            profile,
+            filter => TryBuildCondition(filter, profile, out var condition) ? condition : null,
+            FormatStringLiteral);
+        return result.Query is null ? result : result with { Query = ClampLimit(result.Query, policy, profile) };
+    }
+
+    /// <summary>
     /// Expands <c>SELECT *</c> to the permitted fields, or removes hidden and non-allowed
     /// fields from an explicit select list.
     /// </summary>

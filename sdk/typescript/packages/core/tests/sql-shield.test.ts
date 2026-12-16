@@ -6,7 +6,7 @@
  *
  * - Python: `tests/test_sql_shield.py` (and `tests/integration/test_sql_shield_oracle.py`,
  *   which runs the shield against live Postgres and MySQL)
- * - .NET: `tests/Tolap.Core.Tests/SqlShieldTests.cs`
+ * - .NET: `tests/Tolap.Mcp.Tests/SqlShieldTests.cs`
  *
  * Each case runs {@link prepareSqlQuery} with `tableColumns` and pins the exact shielded
  * text, the filters left to the post-execution pipeline and the masks passed through, or

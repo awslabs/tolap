@@ -528,17 +528,28 @@ public sealed class SecureContextToolWrapper
     /// <see cref="SqlQueryPreparation.UnpushableFilters"/>; the pre-execution checks still run
     /// either way, so declining to rewrite never relaxes a denial.
     /// </param>
+    /// <exception cref="ArgumentException"><paramref name="tableColumns"/> is malformed, or given with <see cref="SqlEnforcementMode.PostOnly"/>.</exception>
+    /// <param name="tableColumns">
+    /// Each table the query may read, mapped to its columns (for example from
+    /// <c>information_schema.columns</c>). Turns on the shield: every table the query reads is
+    /// replaced by a subquery holding only the policy's visible columns, masks applied and row
+    /// filters pushed inside, so no construct in the query can reach a hidden column (see
+    /// <see cref="SqlQueryShield"/>). A table the map does not list refuses the query. Null
+    /// keeps the plain rewrite.
+    /// </param>
     public SqlQueryPreparation PrepareSqlQuery(
         SecurityContext context,
         PreExecuteArgs args,
         string sql,
         ISqlQueryRewriter? rewriter = null,
         SqlDialect? dialect = null,
-        SqlEnforcementMode? mode = null)
+        SqlEnforcementMode? mode = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null)
     {
         // Resolved before any work so an out-of-range mode throws rather than rewriting a
         // query the caller asked not to be touched.
         var resolvedMode = SqlEnforcementModes.Resolve(mode);
+        var columns = SqlQueryPreparation.ResolveTableColumns(tableColumns, resolvedMode);
         rewriter ??= new SqlQueryRewriter();
 
         if (string.IsNullOrWhiteSpace(sql))
@@ -593,6 +604,11 @@ public sealed class SecureContextToolWrapper
                 UnpushableFilters: policy.ObjectRules?.RowFilters ?? []);
         }
 
+        if (columns is not null)
+        {
+            return SqlQueryPreparation.Shield(sql, policy, columns, rewriter, dialect);
+        }
+
         var rewritten = rewriter.RewriteQuery(sql, policy, dialect);
 
         return new SqlQueryPreparation(
@@ -623,6 +639,11 @@ public sealed class SecureContextToolWrapper
     /// The engine <paramref name="execute"/> will run the query against (connector-spec.md
     /// section 5.1). Null selects the rewriter's own dialect, or <see cref="SqlDialect.Ansi"/>.
     /// </param>
+    /// <param name="mode">Whether the query is rewritten, or only checked.</param>
+    /// <param name="tableColumns">
+    /// Each table the query may read, mapped to its columns; turns on the shield (see
+    /// <see cref="PrepareSqlQuery"/>).
+    /// </param>
     public async Task<IReadOnlyList<Dictionary<string, object?>>> ExecuteSqlWithEnforcementAsync(
         SecurityContext context,
         PreExecuteArgs args,
@@ -630,9 +651,10 @@ public sealed class SecureContextToolWrapper
         Func<string, Task<IReadOnlyList<Dictionary<string, object?>>>> execute,
         ISqlQueryRewriter? rewriter = null,
         SqlDialect? dialect = null,
-        SqlEnforcementMode? mode = null)
+        SqlEnforcementMode? mode = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null)
     {
-        var prep = PrepareSqlQuery(context, args, sql, rewriter, dialect, mode);
+        var prep = PrepareSqlQuery(context, args, sql, rewriter, dialect, mode, tableColumns);
         if (!prep.Allowed)
         {
             throw new UnauthorizedAccessException($"Access denied: {prep.DenialReason}");
