@@ -55,6 +55,20 @@ WHOLE_ROW_CONSTRUCT = "whole-row reference"
 FUNCTION_CONSTRUCT = "function not on the allowed list"
 """The construct named when a query calls a function the check does not allow."""
 
+_ROW_FUNCTIONS = frozenset(
+    (
+        "ANY_VALUE ARBITRARY ARRAY_AGG HSTORE JSON_AGG JSONB_AGG ROW_TO_JSON TO_JSON "
+        "TO_JSONB"
+    ).split()
+)
+"""Functions that take a whole row and return its contents.
+
+PostgreSQL treats ``t.f`` and ``f(t)`` as the same call, so a qualified reference whose
+leaf names one of these is a whole-row reference written in attribute notation. The
+column, if the table really has one of that name, wins the lookup -- but the check
+cannot know the table's columns, so it refuses the reference either way.
+"""
+
 POSITION_CONSTRUCT = "column position behind a star"
 
 MASKED_CONSTRUCT = "masked field outside a plain column"
@@ -1179,9 +1193,24 @@ class _Analysis:
             if ref is None:
                 raise _Unsupported("unresolved qualifier")
             else:
+                self._check_attribute(parts[-1])
                 self._check_column(ref, parts[-1].text)
                 ends.add(j)
             i = j + 1
+
+    def _check_attribute(self, leaf: _Tok) -> None:
+        """Refuse ``t.row_to_json`` and the like: a whole-row call in attribute notation.
+
+        A quoted leaf is not folded by the engine, so it must match a listed name
+        exactly; an unquoted one is ASCII case-insensitive.
+        """
+        if self.structural:
+            return
+        name = leaf.upper if leaf.kind == "word" else leaf.text.translate(_ASCII_UPPER)
+        if name in _ROW_FUNCTIONS and (
+            leaf.kind == "word" or leaf.text == leaf.text.translate(_ASCII_LOWER)
+        ):
+            raise _Unsupported(WHOLE_ROW_CONSTRUCT)
 
     @staticmethod
     def _check_function(parts: list[_Tok]) -> None:

@@ -4,9 +4,29 @@ All notable changes to TOLAP are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.2.2 — 2026-12-16
+
+A security release for the SQL pre-execution check, and the column shield that closes the
+class of bypasses behind it. Upgrade every wrapper that runs SQL.
+
+Note on versioning: this release contains a breaking API change (the column map is now
+required, see Changed below). Strict Semantic Versioning would place that in 2.0.0. It ships
+here as a patch so that the security fixes reach existing 1.2.x installs through a range
+their manifests already accept; the break is a required argument with a one-word opt-out,
+and it fails loudly at the call site rather than silently changing behaviour.
 
 ### Security
+- The SQL pre-check refuses a whole-row reference written in PostgreSQL's attribute
+  notation (`whole-row reference`). PostgreSQL reads `p.row_to_json` as `row_to_json(p)`,
+  so `SELECT p.row_to_json FROM patients p` returned every column of the row -- including
+  `hiddenFields` and `maskedFields` -- as one JSON value under one key, which the
+  post-execution pipeline cannot read into. The function-call spelling was already refused;
+  the attribute spelling was not. Present in 1.2.1 and earlier. Applies to all three SDKs.
+  The refused leaf names are `any_value`, `arbitrary`, `array_agg`, `hstore`, `json_agg`,
+  `jsonb_agg`, `row_to_json`, `to_json` and `to_jsonb`; a reference to a column of one of
+  those names is refused too, since the check cannot know a table's columns. A function a
+  deployment defines over the table's composite type is not modelled -- the column shield
+  covers it, because the shielded row holds only visible columns.
 - The SQL pre-check refuses a column alias list on a derived table
   (`column alias list on a derived table`). `(SELECT * FROM patients) d(a, b, c, x)` renamed
   the derived table's columns, so a hidden column (`ssn` returned as `x`) or a masked one
@@ -45,8 +65,11 @@ All notable changes to TOLAP are documented in this file. The format follows
 - `SqlQueryPreparation.shielded` / `Shielded` and `post_masked_columns` /
   `postMaskedColumns` / `PostMaskedColumns`, and `find_base_tables` / `findBaseTables` /
   `SqlQueryReferences.FindBaseTables`, which locates every base table a query reads.
-- `fixtures/enforcement/sql-shield.json` (77 cases, shared by all three SDKs) and
-  `fixtures/enforcement/sql-shield-oracle.json` (87 live-database attack queries).
+- `fixtures/enforcement/sql-shield.json` (77 cases, shared by all three SDKs),
+  `fixtures/enforcement/sql-shield-oracle.json` (87 live-database attack queries) and
+  `fixtures/enforcement/sql-shield-oracle-expected.json`, which pins the shielded SQL for
+  all 146 case/dialect pairs so every SDK is asserted to emit the text the live runs
+  verified, byte for byte.
 
 ## 1.2.1 — 2026-12-07
 

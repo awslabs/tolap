@@ -47,6 +47,20 @@ export const WHOLE_ROW_CONSTRUCT = "whole-row reference";
 /** The construct named when a query calls a function the check does not allow. */
 export const FUNCTION_CONSTRUCT = "function not on the allowed list";
 
+/**
+ * Functions that take a whole row and return its contents.
+ *
+ * PostgreSQL treats `t.f` and `f(t)` as the same call, so a qualified reference whose
+ * leaf names one of these is a whole-row reference written in attribute notation. The
+ * column, if the table really has one of that name, wins the lookup -- but the check
+ * cannot know the table's columns, so it refuses the reference either way.
+ */
+const ROW_FUNCTIONS = new Set(
+  "ANY_VALUE ARBITRARY ARRAY_AGG HSTORE JSON_AGG JSONB_AGG ROW_TO_JSON TO_JSON TO_JSONB".split(
+    " ",
+  ),
+);
+
 /** The construct named for `ORDER BY 4` or `GROUP BY 4` over `SELECT *`. */
 export const POSITION_CONSTRUCT = "column position behind a star";
 
@@ -1241,9 +1255,27 @@ class Analysis {
         .join(".");
       const ref = scope.byName.get(qualifier);
       if (ref === undefined) throw new Unsupported("unresolved qualifier");
+      this.checkAttribute(lastPart);
       this.checkColumn(ref, lastPart.text);
       ends.add(j);
       i = j + 1;
+    }
+  }
+
+  /**
+   * Refuse `t.row_to_json` and the like: a whole-row call in attribute notation.
+   *
+   * A quoted leaf is not folded by the engine, so it must match a listed name exactly;
+   * an unquoted one is ASCII case-insensitive.
+   */
+  private checkAttribute(leaf: Tok): void {
+    if (this.structural) return;
+    const name = leaf.kind === "word" ? leaf.upper : asciiUpper(leaf.text);
+    if (
+      ROW_FUNCTIONS.has(name) &&
+      (leaf.kind === "word" || leaf.text === asciiLower(leaf.text))
+    ) {
+      throw new Unsupported(WHOLE_ROW_CONSTRUCT);
     }
   }
 

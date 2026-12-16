@@ -54,6 +54,15 @@ public static class SqlQueryReferences
     /// <summary>The construct named when a query calls a function the check does not allow.</summary>
     public const string FunctionConstruct = "function not on the allowed list";
 
+    // Functions that take a whole row and return its contents. PostgreSQL treats "t.f" and
+    // "f(t)" as the same call, so a qualified reference whose leaf names one of these is a
+    // whole-row reference written in attribute notation. The column, if the table really
+    // has one of that name, wins the lookup -- but the check cannot know the table's
+    // columns, so it refuses the reference either way.
+    private static readonly IReadOnlySet<string> RowFunctions = Words(
+        "ANY_VALUE ARBITRARY ARRAY_AGG HSTORE JSON_AGG JSONB_AGG ROW_TO_JSON TO_JSON " +
+        "TO_JSONB");
+
     /// <summary>The construct named for <c>ORDER BY 4</c> or <c>GROUP BY 4</c> over <c>SELECT *</c>.</summary>
     public const string PositionConstruct = "column position behind a star";
 
@@ -1755,9 +1764,26 @@ public static class SqlQueryReferences
                 {
                     throw new UnsupportedException("unresolved qualifier");
                 }
+                CheckAttribute(lastPart);
                 CheckColumn(r, lastPart.Text);
                 ends.Add(j);
                 i = j + 1;
+            }
+        }
+
+        // Refuse "t.row_to_json" and the like: a whole-row call in attribute notation. A
+        // quoted leaf is not folded by the engine, so it must match a listed name exactly;
+        // an unquoted one is ASCII case-insensitive.
+        private void CheckAttribute(Tok leaf)
+        {
+            if (_structural)
+            {
+                return;
+            }
+            var name = leaf.Kind == TokKind.Word ? leaf.Upper : AsciiUpper(leaf.Text);
+            if (RowFunctions.Contains(name) && (leaf.Kind == TokKind.Word || leaf.Text == AsciiLower(leaf.Text)))
+            {
+                throw new UnsupportedException(WholeRowConstruct);
             }
         }
 

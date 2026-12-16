@@ -27,7 +27,7 @@ databases, APIs, knowledge bases and object storage. Three SDKs, byte-identical.
 ![License](https://img.shields.io/badge/License-Apache_2.0-2DD4BF?style=flat-square)
 ![SDKs](https://img.shields.io/badge/SDKs-.NET_·_Python_·_TypeScript-F59E0B?style=flat-square)
 ![Schema](https://img.shields.io/badge/schema-v1.0-64748B?style=flat-square)
-![Version](https://img.shields.io/badge/packages-1.2.1-64748B?style=flat-square)
+![Version](https://img.shields.io/badge/packages-1.2.2-64748B?style=flat-square)
 
 **[Documentation](docs/architecture.md)** ·
 **[Quick Start](#quick-start)** ·
@@ -349,6 +349,13 @@ What to know before relying on it:
 - **Mask lengths follow the database's text form.** On non-text columns the preserved
   length is that of the engine's text rendering. TypeScript and .NET count lengths in UTF-16
   units, as their masks already do.
+- **If you opt out, one construct is still unmodelled.** PostgreSQL reads `p.f` as `f(p)`,
+  so a function over the table's row type can be called through a column reference. The
+  built-in row-returning names (`row_to_json`, `to_json`, `to_jsonb`, `json_agg`,
+  `jsonb_agg`, `array_agg`, `any_value`, `arbitrary`, `hstore`) are refused by name, but a
+  function your own deployment defines over that composite type cannot be. Under the shield
+  the row holds only visible columns, so there is nothing hidden for it to return — another
+  reason to keep the map.
 
 The full rules are in the
 [spec](docs/canonical-enforcement-spec.md#the-column-shield-tablecolumns).

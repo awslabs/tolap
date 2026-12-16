@@ -332,6 +332,17 @@ PostgreSQL returns such a row as one value under one key, so the post-execution 
 which removes and masks fields by key, cannot reach the fields inside it. `t.*` as a whole
 select-list entry is still allowed: the engine expands it into one key per column.
 
+PostgreSQL also treats `f(t)` and `t.f` as the same call, so a qualified reference whose leaf
+names a function that takes a whole row is the same reference in attribute notation and MUST
+be refused the same way: `p.row_to_json` is `row_to_json(p)`. The check cannot know a table's
+columns, so it refuses the reference whether or not a column of that name exists and would
+win the lookup. The names it refuses are `any_value`, `arbitrary`, `array_agg`, `hstore`,
+`json_agg`, `jsonb_agg`, `row_to_json`, `to_json` and `to_jsonb` -- the built-ins that accept
+a composite value and return its contents. A function a deployment defines over the table's
+composite type is not on that list and is not modelled; a deployment that has one SHOULD keep
+the column map (§[the column shield](#the-column-shield-tablecolumns)) rather than opting out of it, since
+the shield replaces the table with a subquery whose row holds only visible columns.
+
 A query MUST call only functions on the shared allow-list
 (`fixtures/enforcement/sql-allowed-functions.json`), and any other call MUST be refused
 (`function not on the allowed list`). The check cannot see what an unknown function reads:
@@ -1051,11 +1062,17 @@ so integrators can compensate and so nobody mistakes them for guarantees.
   it does not model is not refused. Each bypass reported so far was such a construct. The
   column shield (§4, "The column shield") removes this dependency: given each table's
   columns, the database only ever sees subqueries that hold what the policy allows. The
-  shield is opt-in and has limits of its own:
+  shield has limits of its own:
   - masks with no exact SQL form (`hash`, other dialects, a filtered column) are still
     enforced only by the pre-check and the post pass;
   - a row filter on a hidden column yields no rows;
   - a column missing from the supplied map is not selected.
+
+  One construct remains unmodelled on the opt-out path even now: a function a deployment
+  defines over a table's composite type, reached in attribute notation (`p.my_row_func`).
+  The built-in row-returning names are refused by name (§4, "whole-row reference"), a
+  deployment's own cannot be. Under the shield the row holds only visible columns, so such
+  a function has nothing hidden to return.
 
   Supplying the column map is the default and omitting it must be stated explicitly, so
   an integrator cannot reach the refusal-list-only guarantee by omission -- but an
