@@ -6,6 +6,14 @@ All notable changes to TOLAP are documented in this file. The format follows
 
 ## Unreleased
 
+### Security
+- The SQL pre-check refuses a column alias list on a derived table
+  (`column alias list on a derived table`). `(SELECT * FROM patients) d(a, b, c, x)` renamed
+  the derived table's columns, so a hidden column (`ssn` returned as `x`) or a masked one
+  (`(SELECT email FROM patients) AS d(contact)`) came back under a key the post-execution
+  pipeline did not recognise, in clear text. Present in 1.2.1 and earlier. Applies to all
+  three SDKs. A column alias list on a base table was already refused.
+
 ## 1.2.1 — 2026-12-07
 
 A security fix to the SQL pre-check. Upgrade every wrapper that runs SQL against

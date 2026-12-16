@@ -58,6 +58,9 @@ FUNCTION_CONSTRUCT = "function not on the allowed list"
 POSITION_CONSTRUCT = "column position behind a star"
 
 MASKED_CONSTRUCT = "masked field outside a plain column"
+
+COLUMN_ALIAS_CONSTRUCT = "column alias list on a derived table"
+"""The construct named for ``(SELECT ...) d(a, b)``, which renames the derived columns."""
 """The construct named when a masked column is aliased, wrapped, compared or sorted on."""
 """The construct named for ``ORDER BY 4`` or ``GROUP BY 4`` over ``SELECT *``."""
 """The construct named when a table or alias is used as a value (``p``, ``ROW(p.*)``)."""
@@ -899,7 +902,10 @@ class _Analysis:
             clause.derived.append((start + 1, close))
             alias, i = self._parse_alias(close + 1, end)
             if i < end and toks[i].is_punct("("):
-                i = self.match[i] + 1  # column aliases rename the derived table's outputs
+                # A column alias list renames the derived table's outputs, so a hidden or
+                # masked column comes back under a key the post-execution pipeline does not
+                # know: (SELECT * FROM patients) d(a, b, c, x) returns ssn as x.
+                raise _Unsupported(COLUMN_ALIAS_CONSTRUCT)
             table = self._single_base_table(start + 1, close)
             clause.scope.add(
                 _Ref(table=table, names={alias.fold} if alias else set(), derived=True)

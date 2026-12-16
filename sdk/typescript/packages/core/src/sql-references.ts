@@ -53,6 +53,9 @@ export const POSITION_CONSTRUCT = "column position behind a star";
 /** The construct named when a masked column is aliased, wrapped, compared or sorted on. */
 export const MASKED_CONSTRUCT = "masked field outside a plain column";
 
+/** The construct named for `(SELECT ...) d(a, b)`, which renames the derived columns. */
+export const COLUMN_ALIAS_CONSTRUCT = "column alias list on a derived table";
+
 export const OBJECT_MISMATCH_REASON = "object name does not match the table the query reads";
 
 // Derived tables nest; each level recurses once. Real queries stay far below this.
@@ -936,9 +939,12 @@ class Analysis {
         throw new Unsupported("parenthesized join");
       }
       clause.derived.push([start + 1, close]);
-      let [alias, i] = this.parseAlias(close + 1, end);
+      const [alias, i] = this.parseAlias(close + 1, end);
       if (i < end && toks[i]!.isPunct("(")) {
-        i = this.close(i) + 1; // column aliases rename the derived table's outputs
+        // A column alias list renames the derived table's outputs, so a hidden or masked
+        // column comes back under a key the post-execution pipeline does not know:
+        // (SELECT * FROM patients) d(a, b, c, x) returns ssn as x.
+        throw new Unsupported(COLUMN_ALIAS_CONSTRUCT);
       }
       const table = this.singleBaseTable(start + 1, close);
       clause.scope.add({

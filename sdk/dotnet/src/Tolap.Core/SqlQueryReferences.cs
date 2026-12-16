@@ -60,6 +60,9 @@ public static class SqlQueryReferences
     /// <summary>The construct named when a masked column is aliased, wrapped, compared or sorted on.</summary>
     public const string MaskedConstruct = "masked field outside a plain column";
 
+    /// <summary>The construct named for <c>(SELECT ...) d(a, b)</c>, which renames the derived columns.</summary>
+    public const string ColumnAliasConstruct = "column alias list on a derived table";
+
     /// <summary>The reason given when a supplied object name and the query's one table differ.</summary>
     public const string ObjectMismatchReason = "object name does not match the table the query reads";
 
@@ -1337,7 +1340,10 @@ public static class SqlQueryReferences
                 (alias, i) = ParseAlias(close + 1, end);
                 if (i < end && _toks[i].IsPunct('('))
                 {
-                    i = _match[i] + 1; // column aliases rename the derived table's outputs
+                    // A column alias list renames the derived table's outputs, so a hidden or
+                    // masked column comes back under a key the post-execution pipeline does
+                    // not know: (SELECT * FROM patients) d(a, b, c, x) returns ssn as x.
+                    throw new UnsupportedException(ColumnAliasConstruct);
                 }
                 var table = SingleBaseTable(start + 1, close);
                 var derivedNames = alias is null
