@@ -305,17 +305,25 @@ In the subquery:
 
 Whatever the query then does with the table's name (`p::text`, `to_json(p)`, an alias, a
 column alias list, `ORDER BY 4`), it only reaches what the policy allows. This was verified
-against live PostgreSQL and MySQL **with the pre-execution check switched off**: 147 attack
-queries, and no protected value came back.
+against live PostgreSQL and MySQL **with the pre-execution check switched off**: 156 attack
+queries across two corpora, each run on every engine it targets, and no protected value came
+back.
 
 It fails closed. A table missing from your column map, a construct the table locator doesn't
 model (CTEs, `UNION`, subqueries outside `FROM`, `LATERAL`, several statements) or an unknown
 dialect refuses the query rather than running it unshielded.
 
+**It's the default, and skipping it is explicit.** Preparing a query without a column map
+raises unless you also pass `allow_unshielded=True` (`allowUnshielded: true`), so an
+unshielded query is a decision you can see at the call site and grep for, never one you get
+by leaving an argument out. Passing both raises. `postOnly` can't shield — it promises your
+SQL byte for byte — so it needs the opt-out too, since it faces the same leaks the shield
+closes.
+
 What to know before relying on it:
 
-- **It's opt-in.** Without a column map nothing changes. Combining a map with `postOnly` is
-  an error, because `postOnly` promises your SQL untouched.
+- **Combining a map with `postOnly` is an error**, because `postOnly` promises your SQL
+  untouched.
 - **It adds to the other checks and replaces none of them.** The pre-execution check still
   runs, and **the post pass is still mandatory**.
 - **Some masks aren't written in SQL**, so the shield passes those columns through and the
@@ -823,11 +831,12 @@ v1.0 policies.
   context can't be pointed at something else. Delegation chains only narrow, so a sub-agent
   can't hand itself more authority than it was given. Opt-in, and remember the purpose is
   caller-asserted.
-- **SQL checks are refusal lists unless you shield.** Without a column map, the pre-execution
-  check refuses the SQL constructs it knows are unsafe, which is only as complete as the list
-  of constructs it models. With a column map, the
-  [column shield](#shielding-every-table-a-query-reads) makes the database itself return only
-  what the policy allows. If your queries come from an agent, use the shield.
+- **SQL checks are refusal lists unless you shield — so shielding is the default.** Without
+  a column map, the pre-execution check refuses the SQL constructs it knows are unsafe,
+  which is only as complete as the list of constructs it models. With one, the
+  [column shield](#shielding-every-table-a-query-reads) makes the database itself return
+  only what the policy allows. Preparing a query without a map raises unless you explicitly
+  pass `allow_unshielded`, so the weaker guarantee is something you choose in writing.
 - **The schema won't let you skip the audit fields.** Who granted it, when, and why are
   required on every assignment. That's a constraint on the *stored* document, so validate
   against the schema in your store — the SDK won't reject an assignment missing them at load

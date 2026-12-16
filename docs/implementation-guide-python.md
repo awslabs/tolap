@@ -423,6 +423,14 @@ The shield is in addition to the other checks. The pre-execution check still run
 never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
 a column a row filter compares. Those columns pass through and are listed in
 `prep.post_masked_columns` for the post pass to mask. 
+**It is the default.** Calling `prepare_sql_query` without a column map raises unless you also pass
+`allow_unshielded=True`, which states at the call site that the pre-execution check and the
+post-execution pass are the only protection. Passing both raises. `post_only`/`PostOnly`
+cannot shield -- it promises the query byte for byte -- so it needs the opt-out too, since
+it is exposed to the same leak class the shield closes. The error is raised rather than
+returned as a denial because it is a configuration mistake, not an unsafe query, and it is
+raised before any check runs.
+
 Before relying on it:
 
 - **A row filter on a hidden column returns zero rows.** The filter runs inside the subquery,

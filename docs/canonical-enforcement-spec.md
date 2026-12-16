@@ -479,6 +479,16 @@ FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) 
       FROM patients WHERE ("region" = 'us-east')) p
 ```
 
+**Supplying the column map is the default, and omitting it MUST be explicit.** An
+implementation MUST refuse to prepare a query when neither a column map nor an explicit
+opt-out is given, and the refusal MUST be an error raised to the caller rather than a
+denied query: it is a configuration mistake, not an unsafe query. The opt-out is a
+separate, named argument (`allow_unshielded` / `allowUnshielded`), so that every
+unshielded call site says so in the code. Supplying both MUST raise -- they ask for
+opposite things. `PostOnly` cannot shield, because it promises the query byte for byte,
+so it requires the opt-out too: it is exposed to exactly the leak class the shield closes,
+and MUST NOT inherit the weaker guarantee silently.
+
 Each base table the query names is replaced in place by a derived table that:
 
 1. selects only the columns the policy leaves visible: no `hiddenFields`, and nothing
@@ -526,8 +536,9 @@ enforce it as before. This applies to:
 - the rewritten text, when located again, reads any table at an offset other than the
   shielded ones.
 
-A malformed column map, or a map supplied together with `PostOnly` (which promises the query
-byte for byte), is a configuration error and MUST raise rather than refuse.
+A malformed column map, a map supplied together with `PostOnly` (which promises the query
+byte for byte), a map supplied together with the opt-out, and neither being supplied at all
+are each a configuration error and MUST raise rather than refuse.
 
 Known consequences:
 
@@ -537,7 +548,7 @@ Known consequences:
 - The TypeScript and .NET SDKs count lengths in UTF-16 code units, as their §6 masks do.
 
 Conformance: `fixtures/enforcement/sql-shield.json` pins the exact shielded text in all
-three SDKs. `fixtures/enforcement/sql-shield-oracle.json`, together with the 60 queries in
+three SDKs. `fixtures/enforcement/sql-shield-oracle.json` (87 cases), together with the 69 queries in
 `sql-leak-oracle.json`, is run against live PostgreSQL and MySQL **with the pre-check
 bypassed**. The raw rows MUST hold no hidden value, no masked value in clear, and no row the
 filter excludes.
@@ -1033,7 +1044,9 @@ so integrators can compensate and so nobody mistakes them for guarantees.
   - a row filter on a hidden column yields no rows;
   - a column missing from the supplied map is not selected.
 
-  Integrators whose SQL comes from an agent SHOULD supply the column map.
+  Supplying the column map is the default and omitting it must be stated explicitly, so
+  an integrator cannot reach the refusal-list-only guarantee by omission -- but an
+  integrator that opts out still has it.
 - **HMAC signing only.** Every verifier holds a key that can also sign, so a
   compromised verifier can mint contexts. `ed25519` is in the schema's algorithm
   enum and unimplemented in all three SDKs; selecting it fails loudly rather than

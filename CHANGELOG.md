@@ -21,9 +21,25 @@ All notable changes to TOLAP are documented in this file. The format follows
   filters applied inside it. Whole-row references, aliases and column alias lists then
   reach only shielded columns. A table missing from the map is refused, not run
   unshielded. The pre-check and the post-execution pass still run. Verified against live
-  PostgreSQL and MySQL with the pre-check bypassed, on 87 shield attack queries plus the
-  60 leak-oracle queries. Opt-in. See
+  PostgreSQL and MySQL with the pre-check bypassed, on the 87 shield attack queries plus
+  the 69 leak-oracle queries. See
   [the spec](docs/canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
+### Changed
+- **Breaking:** the column map is now required. `prepare_sql_query`,
+  `execute_sql_with_enforcement`, `prepareSqlQuery`, `executeSqlWithEnforcement`,
+  `PrepareSqlQuery`, `PrepareSqlQueryAsync` and `ExecuteSqlWithEnforcementAsync` raise
+  unless given either `table_columns`/`tableColumns` or an explicit
+  `allow_unshielded`/`allowUnshielded`. Shielding is therefore the default, and an
+  unshielded query is a decision stated at the call site rather than one reached by
+  leaving an argument out. Supplying both raises. `post_only`/`PostOnly` cannot shield, so
+  it requires the opt-out too -- it is exposed to the same leak class the shield closes.
+  The error is raised, not returned as a denial, because it is a configuration mistake
+  rather than an unsafe query, and it is raised before any check runs so the requirement
+  is not discovered only on the queries that happen to be denied.
+- The TypeScript `SecureContextToolWrapper` takes the shield settings as a trailing options
+  object (`{ tableColumns, allowUnshielded }`) rather than two positional arguments,
+  matching `prepareSqlQuery` in `@aws/tolap-core`.
 
 ### Added
 - `SqlQueryPreparation.shielded` / `Shielded` and `post_masked_columns` /
