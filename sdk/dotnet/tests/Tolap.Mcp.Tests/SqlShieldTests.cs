@@ -604,6 +604,56 @@ public class SqlShieldTests
         result.DenialReason.Should().Contain("no unambiguous column list");
     }
 
+    // -- findings from the adversarial review ---------------------------------------------
+
+    [Fact]
+    public void ANullPolicy_IsRefusedRatherThanTreatedAsUnrestricted()
+    {
+        // This SDK already guarded it; asserted so the guard cannot be dropped to match a
+        // sibling SDK, where inferring structural mode from a missing policy turned a
+        // caller's bug into a blanket allow.
+        var run = () => SqlQueryReferences.Validate("SELECT ssn FROM diagnoses", null!, null);
+        run.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public void AFilterOneTableCannotPush_IsReportedEvenWhenAnotherCan()
+    {
+        // Two columns differing only in case make the filter's column ambiguous for that
+        // table. Reported rather than skipped: a filter counted as fully pushed down while
+        // one table's subquery carries no condition is the claim an integrator relies on.
+        var policy = Policy("unrestricted") with
+        {
+            ObjectRules = new ObjectRules(
+                RowFilters: [new RowFilter("status", FilterOperator.Equals, "active")]),
+        };
+        var result = new SqlQueryRewriter().ShieldQuery(
+            "SELECT p.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+            policy,
+            SqlQueryShield.NormalizeTableColumns(new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["patients"] = ["id", "Status", "status"],
+                ["encounters"] = ["id", "patient_id", "status"],
+            }),
+            SqlDialect.Postgres);
+
+        result.Query.Should().NotBeNull();
+        var halves = result.Query!.Split("JOIN");
+        halves[0].Should().NotContain("\"status\" =");
+        halves[1].Should().Contain("\"status\" =");
+        result.UnpushableFilters.Select(f => f.Field).Should().Equal("status");
+    }
+
+    [Fact]
+    public void AMaskCharacterOutsideTheBmp_CannotBeExpressedAsAChar()
+    {
+        // MaskChar is a char here, so an astral mask character cannot reach this SDK at
+        // all -- the divergence the review found between the other two does not arise.
+        // Asserted so that widening the type later does not silently reintroduce it.
+        typeof(MaskingParameters).GetProperty(nameof(MaskingParameters.MaskChar))!
+            .PropertyType.Should().Be(typeof(char));
+    }
+
     // -- the table locator ----------------------------------------------------------------
 
     [Fact]

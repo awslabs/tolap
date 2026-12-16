@@ -628,18 +628,25 @@ class _Analysis:
         *,
         object_name: str | None = None,
         sql: str = "",
+        structural: bool = False,
     ) -> None:
         self.toks = toks
         self.policy = policy
         self.object_name = object_name
         self.sql = sql
-        # Without a policy the analysis is structural: it checks no table access or
-        # field rule, and it accepts the constructs refused only because of what they
-        # return -- whole-row references, column positions behind a star, column alias
-        # lists on a derived table -- since none of them reads a table. Everything that
-        # could hide a table (a function, a subquery outside FROM, a CTE) is refused as
-        # before. It is how the base tables of a query are located (find_base_tables).
-        self.structural = policy is None
+        # A structural analysis checks no table access or field rule, and it accepts
+        # the constructs refused only because of what they return -- whole-row
+        # references, column positions behind a star, column alias lists on a derived
+        # table -- since none of them reads a table. Everything that could hide a table
+        # (a function, a subquery outside FROM, a CTE) is refused as before. It is how
+        # the base tables of a query are located (find_base_tables).
+        #
+        # It is asked for explicitly, never inferred from a missing policy: inferring it
+        # would turn "the caller passed no policy", which is a bug in the caller, into a
+        # blanket allow from a function whose whole purpose is to deny.
+        self.structural = structural
+        if not structural and policy is None:
+            raise ValueError("a policy is required unless the analysis is structural")
         rules = policy.object_rules.field_rules if policy and policy.object_rules else None
         self.hidden: list[str] = list(rules.hidden_fields or []) if rules else []
         self.allowed: list[str] | None = rules.allowed_fields if rules else None
@@ -1546,7 +1553,7 @@ def find_base_tables(query: str) -> list[TableSpan]:
     found: list[TableSpan] | None = None
     for mode in _MODES:
         try:
-            analysis = _Analysis(_lex(query, mode), None, sql=query)
+            analysis = _Analysis(_lex(query, mode), None, sql=query, structural=True)
             analysis.run()
         except _Unsupported as unsupported:
             raise ValueError(UNSUPPORTED_REASON_PREFIX + unsupported.construct) from None
@@ -1585,6 +1592,11 @@ def validate_query_references(
     triple-quoted literals, identifiers with a non-ASCII character and identifiers
     that start with a digit.
     """
+    # A caller whose policy resolver returned nothing must not be told "allowed": this
+    # function exists to deny, so it cannot treat the absence of rules as the absence of
+    # restrictions.
+    if policy is None:
+        raise ValueError("validate_query_references requires a policy")
     if object_name is not None:
         named = validate_access(object_name, policy)
         if not named.allowed:

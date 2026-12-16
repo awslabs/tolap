@@ -290,12 +290,18 @@ TypeScript and .NET), for example from `information_schema.columns`. TOLAP then 
 table the query reads with a subquery that holds only what the policy allows:
 
 ```sql
-SELECT email AS contact FROM patients p
+SELECT id, email FROM patients p
 -- becomes
-SELECT email AS contact
-FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email"
+SELECT id, email
+FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email",
+             "region"
       FROM patients WHERE ("region" = 'us-east')) p
 ```
+
+The alias in `SELECT email AS contact` is *not* what this enables: the pre-execution check
+still refuses a masked column under an alias, because the post-execution pass masks by key
+and would not recognise `contact`. The shield's job is the constructs that check cannot
+model at all.
 
 In the subquery:
 
@@ -303,8 +309,9 @@ In the subquery:
 - masks are already applied, and match the post pass byte for byte;
 - excluded rows are already filtered out.
 
-Whatever the query then does with the table's name (`p::text`, `to_json(p)`, an alias, a
-column alias list, `ORDER BY 4`), it only reaches what the policy allows. This was verified
+Whatever the query then does with the table's name (`p::text`, `to_json(p)`,
+`p.row_to_json`, a column alias list, `ORDER BY 4`), it only reaches what the policy
+allows. This was verified
 against live PostgreSQL and MySQL **with the pre-execution check switched off**: 156 attack
 queries across two corpora, each run on every engine it targets, and no protected value came
 back.

@@ -632,12 +632,16 @@ class Analysis {
   // post-execution pipeline masks it.
   private plain = false;
   private readonly match: Map<number, number>;
-  // Without a policy the analysis is structural: it checks no table access or field rule,
-  // and it accepts the constructs refused only because of what they return -- whole-row
-  // references, column positions behind a star, column alias lists on a derived table --
-  // since none of them reads a table. Everything that could hide a table (a function, a
-  // subquery outside FROM, a CTE) is refused as before. It is how the base tables of a
-  // query are located (findBaseTables).
+  // A structural analysis checks no table access or field rule, and it accepts the
+  // constructs refused only because of what they return -- whole-row references, column
+  // positions behind a star, column alias lists on a derived table -- since none of them
+  // reads a table. Everything that could hide a table (a function, a subquery outside
+  // FROM, a CTE) is refused as before. It is how the base tables of a query are located
+  // (findBaseTables).
+  //
+  // It is asked for explicitly, never inferred from a missing policy: inferring it would
+  // turn "the caller passed no policy", which is a bug in the caller, into a blanket
+  // allow from a function whose whole purpose is to deny.
   private readonly structural: boolean;
   // Every base table named in a FROM clause, keyed by its first token so the re-parse of
   // a derived table's FROM (see singleBaseTable) records it once.
@@ -648,8 +652,12 @@ class Analysis {
     private readonly policy: EffectivePolicy | undefined,
     private readonly objectName: string | undefined,
     private readonly sql = "",
+    structural = false,
   ) {
-    this.structural = policy === undefined;
+    this.structural = structural;
+    if (!structural && policy === undefined) {
+      throw new Error("a policy is required unless the analysis is structural");
+    }
     const rules = policy?.objectRules?.fieldRules;
     this.hidden = [...(rules?.hiddenFields ?? [])];
     this.allowed = rules?.allowedFields;
@@ -1703,7 +1711,7 @@ export function findBaseTables(query: string): TableSpan[] {
   for (const mode of MODES) {
     let analysis: Analysis;
     try {
-      analysis = new Analysis(lex(query, mode), undefined, undefined, query);
+      analysis = new Analysis(lex(query, mode), undefined, undefined, query, true);
       analysis.run();
     } catch (error) {
       if (error instanceof Unsupported) {
@@ -1726,6 +1734,12 @@ export function validateQueryReferences(
   policy: EffectivePolicy,
   options: { objectName?: string } = {},
 ): AccessResult {
+  // A caller whose policy resolver returned nothing must not be told "allowed": this
+  // function exists to deny, so it cannot treat the absence of rules as the absence of
+  // restrictions.
+  if (policy === undefined || policy === null) {
+    throw new Error("validateQueryReferences requires a policy");
+  }
   if (options.objectName !== undefined) {
     const named = validateAccess(options.objectName, policy);
     if (!named.allowed) return named;

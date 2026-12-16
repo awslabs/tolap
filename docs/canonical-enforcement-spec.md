@@ -468,16 +468,22 @@ Every bypass of the SQL pre-check reported so far (whole-row references, functio
 tables by name, masked columns under an alias, derived-table column alias lists) was a
 construct the check did not yet model. The pre-check refuses what it recognises. It cannot
 recognise everything a SQL engine accepts. The **column shield** closes that class at the
-source. It is opt-in, and it is turned on by giving the preparation step the column list of
-every table the caller may read:
+source. It is turned on by giving the preparation step the column list of every table the
+caller may read, which is the default (see below):
 
 ```sql
-SELECT email AS contact FROM patients p
+SELECT id, email FROM patients p
 -- becomes
-SELECT email AS contact
-FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email"
+SELECT id, email
+FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email",
+             "region"
       FROM patients WHERE ("region" = 'us-east')) p
 ```
+
+The alias in `SELECT email AS contact` is *not* what this enables: the pre-execution check
+still refuses a masked column under an alias, because the post-execution pass masks by key
+and would not recognise `contact`. The shield's job is the constructs that check cannot
+model at all.
 
 **Supplying the column map is the default, and omitting it MUST be explicit.** An
 implementation MUST refuse to prepare a query when neither a column map nor an explicit
@@ -527,7 +533,9 @@ enforce it as before. This applies to:
 - a table it names has no column list, or matches two equally specific keys;
 - a column contains the dialect's quote character;
 - its tables cannot be located identically under the ANSI, MySQL and PostgreSQL lexical
-  rules (for example `/*! ... */` or a backslash in a literal);
+  rules -- `/*! ... */`, or a backslash in a literal where MySQL's escape reading moves a
+  table into or out of a comment or literal. (A backslash that moves no table, as in a
+  `WHERE` comparison, is not by itself a refusal.);
 - it uses a construct the locator does not model (CTEs, set operations, subqueries outside
   `FROM`, `LATERAL`, `TABLESAMPLE`, set-returning functions in `FROM`, more than one
   statement);
@@ -546,6 +554,11 @@ Known consequences:
   finds the column absent and drops every row (§7).
 - The length a mask preserves on a non-text column is that of the engine's text form.
 - The TypeScript and .NET SDKs count lengths in UTF-16 code units, as their §6 masks do.
+- A caller that supplies the column map but no dialect gets the ANSI profile, which writes
+  no mask in SQL at all: every masked column then passes through and appears in
+  `postMaskedColumns`. The projection and the row filters are still applied, and the post
+  pass still masks, but the shield's strongest property is off. An implementation MUST
+  report those columns so this is visible; naming the dialect avoids it.
 
 Conformance: `fixtures/enforcement/sql-shield.json` pins the exact shielded text in all
 three SDKs. `fixtures/enforcement/sql-shield-oracle.json` (87 cases), together with the 69 queries in

@@ -301,6 +301,88 @@ def test_an_unaliased_quoted_name_holding_a_dot_refuses() -> None:
     assert result.query is None
 
 
+# -- findings from the adversarial review -----------------------------------------------
+
+
+def test_a_null_policy_is_refused_rather_than_treated_as_unrestricted() -> None:
+    # Structural mode is asked for, never inferred from a missing policy: inferring it
+    # turned a caller's bug into a blanket allow from the function whose job is to deny.
+    from tolap_core.sql_references import validate_query_references
+
+    with pytest.raises(ValueError, match="requires a policy"):
+        validate_query_references("SELECT ssn FROM diagnoses", None)  # type: ignore[arg-type]
+
+
+def test_structural_mode_still_locates_tables_without_a_policy() -> None:
+    assert [t.path for t in find_base_tables("SELECT p FROM patients p")] == [("patients",)]
+
+
+def test_a_filter_one_table_cannot_push_is_reported_even_when_another_can() -> None:
+    # Two columns differing only in case make the filter's column ambiguous for that
+    # table. Reported rather than skipped: a filter counted as fully pushed down while one
+    # table's subquery carries no condition is exactly the claim an integrator relies on.
+    policy = deserialize_effective_policy(
+        {
+            "version": "1.0",
+            "permissions": {"canQuery": True},
+            "objectRules": {"rowFilters": [{"field": "status", "operator": "equals", "value": "active"}]},
+        }
+    )
+    columns = normalize_table_columns(
+        {"patients": ["id", "Status", "status"], "encounters": ["id", "patient_id", "status"]}
+    )
+    result = shield_query(
+        "SELECT p.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+        policy,
+        columns,
+        _resolve_profile("postgres"),
+    )
+    assert result.query is not None
+    patients, encounters = result.query.split("JOIN")
+    assert '"status" =' not in patients
+    assert '"status" =' in encounters
+    assert [f.field for f in result.unpushable_filters] == ["status"]
+
+
+def test_a_non_ascii_column_name_refuses_rather_than_folding_ambiguously() -> None:
+    # The filter-to-column match folds ASCII only, as _object_qualifier does and for the
+    # same reason (a full Unicode fold maps this name differently per runtime). That
+    # divergence cannot be reached through the shield in any case: the column goes into
+    # the subquery, the lexer re-reads the shielded text, and a non-ASCII identifier is
+    # refused -- so the query fails closed rather than being shielded inconsistently.
+    policy = deserialize_effective_policy(
+        {
+            "version": "1.0",
+            "permissions": {"canQuery": True},
+            "objectRules": {"rowFilters": [{"field": "\u0130d", "operator": "equals", "value": "x"}]},
+        }
+    )
+    result = shield_query(
+        "SELECT id FROM patients",
+        policy,
+        normalize_table_columns({"patients": ["id", "\u0130d"]}),
+        _resolve_profile("postgres"),
+    )
+    assert result.query is None
+    assert "non-ASCII identifier" in result.denial_reason
+
+
+def test_a_mask_character_outside_the_bmp_is_written_in_sql() -> None:
+    # One character to the schema's maxLength and to _apply_mask, so one character here.
+    rule = MaskingRule("v", MaskType.full, MaskingParameters(mask_char="\U0001f600"))
+    expression = _mask_expression(rule, '"v"', _resolve_profile("postgres"))
+    assert expression == "REPEAT('\U0001f600', CHAR_LENGTH(CAST(\"v\" AS TEXT)))"
+
+
+@pytest.mark.parametrize("value", ["false", "", 0, 1, None])
+def test_the_opt_out_must_be_a_bool_not_merely_truthy(value) -> None:
+    # A caller plumbing this from configuration must not opt out with the string "false".
+    with pytest.raises(ValueError, match="must be True or False"):
+        prepare_sql_query(
+            "SELECT * FROM patients", _policy(), dialect="postgres", allow_unshielded=value
+        )
+
+
 # -- the table locator ----------------------------------------------------------------
 
 

@@ -89,6 +89,12 @@ FIXTURES_NO_SCHEMA_DESCRIBES = frozenset(
         # in each SDK. It carries no policy and no envelope, so nothing in schema/v1.0/
         # describes it.
         "enforcement/sql-allowed-functions.json",
+        # The exact SQL the shield emits for every query in sql-shield-oracle.json, which
+        # all three SDKs assert so that the live-database verification of that text binds
+        # each of them. The cases are query text and expected query text; the policy they
+        # are shielded under lives in sql-shield-oracle.json, which this corpus does
+        # validate, so nothing in schema/v1.0/ describes this file.
+        "enforcement/sql-shield-oracle-expected.json",
     }
 )
 

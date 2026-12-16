@@ -11,11 +11,17 @@ The shield closes that class at the source instead. Given the columns each table
 every base table the query names is replaced by a derived table that selects only the
 policy's visible columns, with masks applied in SQL::
 
-    SELECT email AS contact FROM patients p
+    SELECT id, email FROM patients p
     -- becomes
-    SELECT email AS contact
-    FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email"
-          FROM patients WHERE "region" = 'us-east') p
+    SELECT id, email
+    FROM (SELECT "id", "full_name",
+                 REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email", "region"
+          FROM patients WHERE ("region" = 'us-east')) p
+
+The alias in ``SELECT email AS contact`` is not what this enables: the pre-execution
+check still refuses a masked column under an alias, since the post pass masks by key
+and would not recognise ``contact``. The shield's job is the constructs that check
+cannot model at all.
 
 A hidden column is not in the subquery, so no syntax in the outer query can reach it,
 and a masked column is masked before the outer query sees it, so no alias, function or
@@ -122,6 +128,10 @@ def resolve_table_columns(
         malformed. Each is the caller's configuration error rather than a query to
         refuse, so it raises instead of failing every query with the same reason.
     """
+    # Compared to True, not merely truthy: a caller plumbing this from configuration must
+    # not opt out of shielding by passing a non-empty string such as "false".
+    if allow_unshielded is not True and allow_unshielded is not False:
+        raise ValueError("allow_unshielded must be True or False")
     if table_columns is not None and allow_unshielded:
         raise ValueError(
             "table_columns shields the query and allow_unshielded accepts an unshielded "
@@ -280,11 +290,29 @@ def _filter_applies(rf: RowFilter, span: TableSpan) -> bool:
     return _same_object(name.rsplit(".", 1)[0], span.path)
 
 
-def _filter_column(rf: RowFilter, columns: list[str]) -> str | None:
-    """The table's column a filter compares, matched case-insensitively, or None."""
-    leaf = rf.field.strip().rsplit(".", 1)[-1].strip('"`[] ').lower()
-    found = [c for c in columns if c.lower() == leaf]
-    return found[0] if len(found) == 1 else None
+def _ascii_lower(value: str) -> str:
+    """Lower-case the ASCII letters only, leaving every other character alone."""
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in value)
+
+
+def _filter_column(rf: RowFilter, columns: list[str]) -> tuple[str | None, bool]:
+    """The table's column a filter compares, and whether the name was ambiguous.
+
+    Matched case-insensitively, folding ASCII only: the same rule, and for the same
+    reason, as :func:`tolap_core.enforcement._object_qualifier` -- a full Unicode fold
+    maps ``I`` with a dot above to different strings in different runtimes, so the three
+    SDKs would stop pushing the same filters.
+
+    Two columns differing only in case are a real possibility (the map is validated
+    case-sensitively), and then no single column can be said to be the one the filter
+    means. The ambiguity is reported rather than swallowed, so the caller is told the
+    filter did not reach that table.
+    """
+    leaf = _ascii_lower(rf.field.strip().rsplit(".", 1)[-1].strip('"`[] '))
+    found = [c for c in columns if _ascii_lower(c) == leaf]
+    if len(found) == 1:
+        return found[0], False
+    return None, len(found) > 1
 
 
 def _compared_columns(filters: list[RowFilter], qualified: str) -> bool:
@@ -347,11 +375,14 @@ def _shield_table(
     for rf in filters:
         if not _filter_applies(rf, span):
             continue
-        column = _filter_column(rf, columns)
+        column, ambiguous = _filter_column(rf, columns)
         if column is None:
-            # Qualified with this table but naming no column of it: the database cannot
-            # evaluate it here, and the post-execution pipeline still enforces it.
-            if "." in rf.field:
+            # Qualified with this table but naming no column of it, or naming one this
+            # table holds under two spellings: either way the database cannot evaluate it
+            # here, and the post-execution pipeline still enforces it. Reported in both
+            # cases -- a filter one table pushed and another silently skipped would
+            # otherwise be counted as fully pushed down while that table went unfiltered.
+            if ambiguous or "." in rf.field:
                 unpushed.append(rf)
             continue
         condition = build_condition(dataclasses.replace(rf, field=column), dialect=profile.dialect)
@@ -443,7 +474,7 @@ def shield_query(
     # reached no subquery, so it is the post-execution pipeline's alone.
     for rf in filters:
         if rf not in unpushed and not any(
-            _filter_column(rf, _columns_for(span, table_columns) or []) is not None
+            _filter_column(rf, _columns_for(span, table_columns) or [])[0] is not None
             and _filter_applies(rf, span)
             for span in spans
         ):

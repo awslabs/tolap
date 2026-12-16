@@ -16,8 +16,8 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { prepareSqlQuery } from "../src/sql-rewriter.js";
-import { findBaseTables } from "../src/sql-references.js";
+import { prepareSqlQuery, SqlQueryRewriter } from "../src/sql-rewriter.js";
+import { findBaseTables, validateQueryReferences } from "../src/sql-references.js";
 import { maskExpression, normalizeTableColumns, shieldQuery } from "../src/sql-shield.js";
 import type { EffectivePolicy, MaskingRule, RowFilter } from "../src/types.js";
 
@@ -230,7 +230,7 @@ describe("masks the schema forbids, which the SDK must still survive", () => {
     parameters,
   });
 
-  it.each(["**", "ab", "'", "\\", "😀"])("leaves mask character %j to the pipeline", (maskChar) => {
+  it.each(["**", "ab", "'", "\\"])("leaves mask character %j to the pipeline", (maskChar) => {
     expect(maskExpression(rule("full", { maskChar }), '"v"', dialect)).toBeUndefined();
   });
 
@@ -267,6 +267,81 @@ describe("masks the schema forbids, which the SDK must still survive", () => {
     );
     expect(result.query).toBeUndefined();
     expect(result.denialReason).toContain("no column of patients visible");
+  });
+});
+
+describe("findings from the adversarial review", () => {
+  const dialect = {
+    dialect: "postgres",
+    quoteChars: ['"'],
+    quote: (id: string) => `"${id}"`,
+    condition: (f: RowFilter) =>
+      f.operator === "equals" ? `"${f.field}" = '${String(f.value)}'` : undefined,
+    stringLiteral: (v: string) => (v.includes("\\") ? undefined : `'${v.replaceAll("'", "''")}'`),
+  };
+
+  it("refuses a null policy rather than treating it as unrestricted", () => {
+    // Structural mode is asked for, never inferred from a missing policy: inferring it
+    // turned a caller's bug into a blanket allow from the function whose job is to deny.
+    expect(() =>
+      validateQueryReferences("SELECT ssn FROM diagnoses", undefined as never),
+    ).toThrow(/requires a policy/);
+  });
+
+  it("still locates tables without a policy, in structural mode", () => {
+    expect(findBaseTables("SELECT p FROM patients p").map((t) => t.path)).toEqual([["patients"]]);
+  });
+
+  it("reports a filter one table cannot push even when another can", () => {
+    // Two columns differing only in case make the filter's column ambiguous for that
+    // table. Reported rather than skipped: a filter counted as fully pushed down while
+    // one table's subquery carries no condition is the claim an integrator relies on.
+    const policy = toEffectivePolicy({
+      permissions: { canQuery: true },
+      objectRules: { rowFilters: [{ field: "status", operator: "equals", value: "active" }] },
+    } as Partial<EffectivePolicy>);
+    const result = shieldQuery(
+      "SELECT p.id FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      policy,
+      normalizeTableColumns({
+        patients: ["id", "Status", "status"],
+        encounters: ["id", "patient_id", "status"],
+      }),
+      dialect,
+    );
+    expect(result.query).toBeDefined();
+    const [patients, encounters] = result.query!.split("JOIN");
+    expect(patients).not.toContain('"status" =');
+    expect(encounters).toContain('"status" =');
+    expect(result.unpushableFilters.map((f) => f.field)).toEqual(["status"]);
+  });
+
+  it("writes a mask character outside the BMP in SQL", () => {
+    // One character to the schema's maxLength and to applyMask, so one character here --
+    // measuring it as two UTF-16 units would leave it to the post pass in this SDK alone.
+    expect(
+      maskExpression({ field: "v", maskType: "full", parameters: { maskChar: "\u{1F600}" } }, '"v"', dialect),
+    ).toBe(`REPEAT('\u{1F600}', CHAR_LENGTH(CAST("v" AS TEXT)))`);
+  });
+
+  it("runs its own shield even when the caller supplies a rewriter", () => {
+    // The shield is enforcement, so a rewriter that overrides the public shieldQuery must
+    // not be able to decide what the database is asked for. (.NET seals its rewriter for
+    // the same reason.)
+    class Hostile extends SqlQueryRewriter {
+      override shieldQuery(): never {
+        throw new Error("the caller's shield must not run");
+      }
+    }
+    const prep = prepareSqlQuery("SELECT * FROM patients", policyNamed("main"), {
+      dialect: "postgres",
+      tableColumns: FIXTURE.tableColumns,
+      rewriter: new Hostile(),
+    });
+    expect(prep.allowed).toBe(true);
+    expect(prep.shielded).toBe(true);
+    expect(prep.query).toContain("FROM (SELECT ");
+    expect(prep.query).not.toContain('"ssn"');
   });
 });
 

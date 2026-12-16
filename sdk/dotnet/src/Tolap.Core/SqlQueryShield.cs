@@ -231,13 +231,34 @@ public static class SqlQueryShield
         return dot < 0 || SqlQueryReferences.SameObject(name[..dot], span.Path);
     }
 
-    // The table's column a filter compares, matched case-insensitively, or null.
-    private static string? FilterColumn(RowFilter filter, IReadOnlyList<string> columns)
+    // Lower-cases the ASCII letters only, leaving every other character alone.
+    private static string AsciiLower(string value)
+        => string.Create(value.Length, value, (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                var c = source[i];
+                span[i] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+            }
+        });
+
+    // The table's column a filter compares, and whether the name was ambiguous. Matched
+    // case-insensitively, folding ASCII only: the same rule, and for the same reason, as
+    // EnforcementEngine's object qualifier -- a full Unicode fold maps 'I' with a dot above to
+    // different strings in different runtimes, so the three SDKs would stop pushing the same
+    // filters.
+    //
+    // Two columns differing only in case are a real possibility (the map is validated
+    // case-sensitively), and then no single column is the one the filter means. The ambiguity
+    // is reported rather than swallowed, so the caller is told the filter did not reach that
+    // table.
+    private static (string? Column, bool Ambiguous) FilterColumn(
+        RowFilter filter, IReadOnlyList<string> columns)
     {
         var field = filter.Field.Trim();
-        var leaf = field[(field.LastIndexOf('.') + 1)..].Trim('"', '`', '[', ']', ' ').ToLowerInvariant();
-        var found = columns.Where(c => string.Equals(c.ToLowerInvariant(), leaf, StringComparison.Ordinal)).ToList();
-        return found.Count == 1 ? found[0] : null;
+        var leaf = AsciiLower(field[(field.LastIndexOf('.') + 1)..].Trim('"', '`', '[', ']', ' '));
+        var found = columns.Where(c => string.Equals(AsciiLower(c), leaf, StringComparison.Ordinal)).ToList();
+        return found.Count == 1 ? (found[0], false) : (null, found.Count > 1);
     }
 
     private static bool ComparedByFilter(IReadOnlyList<RowFilter> filters, string qualified) =>
@@ -312,12 +333,15 @@ public static class SqlQueryShield
             {
                 continue;
             }
-            var column = FilterColumn(filter, columns);
+            var (column, ambiguous) = FilterColumn(filter, columns);
             if (column is null)
             {
-                // Qualified with this table but naming no column of it: the database cannot
-                // evaluate it here, and the post-execution pipeline still enforces it.
-                if (filter.Field.Contains('.'))
+                // Qualified with this table but naming no column of it, or naming one this
+                // table holds under two spellings: either way the database cannot evaluate it
+                // here, and the post-execution pipeline still enforces it. Reported in both
+                // cases -- a filter one table pushed and another silently skipped would
+                // otherwise be counted as fully pushed down while that table went unfiltered.
+                if (ambiguous || filter.Field.Contains('.'))
                 {
                     unpushed.Add(filter);
                 }
@@ -447,7 +471,7 @@ public static class SqlQueryShield
                 continue;
             }
             var taken = spans.Any(span => FilterApplies(filter, span)
-                && FilterColumn(filter, ColumnsFor(span, tableColumns) ?? []) is not null);
+                && FilterColumn(filter, ColumnsFor(span, tableColumns) ?? []).Column is not null);
             if (!taken)
             {
                 unpushed.Add(filter);

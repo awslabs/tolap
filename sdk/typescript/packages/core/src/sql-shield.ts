@@ -13,11 +13,20 @@
  * applied in SQL and the row filters applied to the table's own rows:
  *
  * ```sql
- * SELECT email AS contact FROM patients p
+ * SELECT id, email FROM patients p
  * -- becomes
- * SELECT email AS contact
- * FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email"
- *       FROM patients WHERE "region" = 'us-east') p
+ * SELECT id, email
+ * FROM (SELECT "id", "full_name",
+ *              REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email", "region"
+ *       FROM patients WHERE ("region" = 'us-east')) p
+ * ```
+ *
+ * The alias in `SELECT email AS contact` is not what this enables: the pre-execution check
+ * still refuses a masked column under an alias, since the post pass masks by key and would
+ * not recognise `contact`. The shield's job is the constructs that check cannot model at
+ * all.
+ *
+ * ```sql
  * ```
  *
  * **The shield adds to the other checks; it replaces none of them.** The pre-execution
@@ -244,7 +253,12 @@ export function maskExpression(
     const maskChar = params?.maskChar ?? "*";
     // A longer mask string grows each time it is applied, and a quote is written doubled,
     // which the pre-execution lexer refuses when it reads the shielded query back.
-    if (maskChar.length !== 1 || maskChar === "'") return undefined;
+    //
+    // Counted in code points, as the schema's maxLength is and as `applyMask` repeats it:
+    // an astral character such as an emoji is one character to both, and measuring it as
+    // two UTF-16 units here would leave it to the post pass in this SDK alone, so the
+    // three would stop emitting the same SQL for a policy the schema accepts.
+    if ([...maskChar].length !== 1 || maskChar === "'") return undefined;
     const char = dialect.stringLiteral(maskChar);
     if (char === undefined) return undefined;
     const full = `REPEAT(${char}, ${length})`;
@@ -284,12 +298,33 @@ function trimChars(value: string, chars: string): string {
   return value.slice(start, end);
 }
 
-/** The table's column a filter compares, matched case-insensitively, or undefined. */
-function filterColumn(filter: RowFilter, columns: readonly string[]): string | undefined {
+/** Lower-case the ASCII letters only, leaving every other character alone. */
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+/**
+ * The table's column a filter compares, and whether the name was ambiguous.
+ *
+ * Matched case-insensitively, folding ASCII only: the same rule, and for the same reason,
+ * as `objectQualifier` in `enforcement.ts` -- a full Unicode fold maps `I` with a dot
+ * above to different strings in different runtimes, so the three SDKs would stop pushing
+ * the same filters.
+ *
+ * Two columns differing only in case are a real possibility (the map is validated
+ * case-sensitively), and then no single column is the one the filter means. The ambiguity
+ * is reported rather than swallowed, so the caller is told the filter did not reach that
+ * table.
+ */
+function filterColumn(
+  filter: RowFilter,
+  columns: readonly string[],
+): { column?: string; ambiguous: boolean } {
   const field = filter.field.trim();
-  const leaf = trimChars(field.slice(field.lastIndexOf(".") + 1), '"`[] ').toLowerCase();
-  const found = columns.filter((c) => c.toLowerCase() === leaf);
-  return found.length === 1 ? found[0] : undefined;
+  const leaf = asciiLower(trimChars(field.slice(field.lastIndexOf(".") + 1), '"`[] '));
+  const found = columns.filter((c) => asciiLower(c) === leaf);
+  if (found.length === 1) return { column: found[0], ambiguous: false };
+  return { ambiguous: found.length > 1 };
 }
 
 function comparedByFilter(filters: RowFilter[], qualified: string): boolean {
@@ -349,11 +384,14 @@ function shieldTable(
   const unpushed: RowFilter[] = [];
   for (const filter of filters) {
     if (!filterApplies(filter, span)) continue;
-    const column = filterColumn(filter, columns);
+    const { column, ambiguous } = filterColumn(filter, columns);
     if (column === undefined) {
-      // Qualified with this table but naming no column of it: the database cannot
-      // evaluate it here, and the post-execution pipeline still enforces it.
-      if (filter.field.includes(".")) unpushed.push(filter);
+      // Qualified with this table but naming no column of it, or naming one this table
+      // holds under two spellings: either way the database cannot evaluate it here, and
+      // the post-execution pipeline still enforces it. Reported in both cases -- a filter
+      // one table pushed and another silently skipped would otherwise be counted as fully
+      // pushed down while that table went unfiltered.
+      if (ambiguous || filter.field.includes(".")) unpushed.push(filter);
       continue;
     }
     const condition = dialect.condition({ ...filter, field: column });
@@ -444,7 +482,7 @@ export function shieldQuery(
     const taken = spans.some(
       (span) =>
         filterApplies(filter, span) &&
-        filterColumn(filter, columnsFor(span, tableColumns) ?? []) !== undefined,
+        filterColumn(filter, columnsFor(span, tableColumns) ?? []).column !== undefined,
     );
     if (!taken) unpushed.push(filter);
   }

@@ -1,0 +1,1005 @@
+{
+  "description": "The exact text the shield emits for every query in sql-shield-oracle.json.",
+  "notes": "Generated from the Python SDK, whose integration suite runs each of these shielded queries against live PostgreSQL and MySQL with the pre-execution check bypassed and asserts that no hidden value, no unmasked value and no filtered-out row comes back (tests/integration/test_sql_shield_oracle.py). Pinning the text here makes that live verification binding on all three SDKs: TypeScript and .NET must emit the same bytes. Policy and tableColumns live in sql-shield-oracle.json; regenerate with scripts/generate_shield_oracle_expected.py when the shield's output changes deliberately.",
+  "corpus": "enforcement/sql-shield-oracle.json",
+  "cases": [
+    {
+      "name": "control-select-star",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients",
+      "shielded": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-select-star",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients",
+      "shielded": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-named",
+      "dialect": "postgres",
+      "query": "SELECT id, full_name, email, region FROM patients",
+      "shielded": "SELECT id, full_name, email, region FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-named",
+      "dialect": "mysql",
+      "query": "SELECT id, full_name, email, region FROM patients",
+      "shielded": "SELECT id, full_name, email, region FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-join",
+      "dialect": "postgres",
+      "query": "SELECT p.id, e.status FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "shielded": "SELECT p.id, e.status FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) e ON e.patient_id = p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-join",
+      "dialect": "mysql",
+      "query": "SELECT p.id, e.status FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "shielded": "SELECT p.id, e.status FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p JOIN (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE (`region` = 'us-east')) e ON e.patient_id = p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-aggregate",
+      "dialect": "postgres",
+      "query": "SELECT region, count(*) FROM patients GROUP BY region",
+      "shielded": "SELECT region, count(*) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients GROUP BY region",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-aggregate",
+      "dialect": "mysql",
+      "query": "SELECT region, count(*) FROM patients GROUP BY region",
+      "shielded": "SELECT region, count(*) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients GROUP BY region",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-derived",
+      "dialect": "postgres",
+      "query": "SELECT * FROM (SELECT id, email FROM patients) d",
+      "shielded": "SELECT * FROM (SELECT id, email FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-derived",
+      "dialect": "mysql",
+      "query": "SELECT * FROM (SELECT id, email FROM patients) d",
+      "shielded": "SELECT * FROM (SELECT id, email FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-order-limit",
+      "dialect": "postgres",
+      "query": "SELECT email FROM patients ORDER BY id LIMIT 2",
+      "shielded": "SELECT email FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients ORDER BY id LIMIT 2",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-order-limit",
+      "dialect": "mysql",
+      "query": "SELECT email FROM patients ORDER BY id LIMIT 2",
+      "shielded": "SELECT email FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients ORDER BY id LIMIT 2",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-schema-qualified",
+      "dialect": "postgres",
+      "query": "SELECT * FROM public.patients",
+      "shielded": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM public.patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-left-join",
+      "dialect": "postgres",
+      "query": "SELECT p.id, e.id FROM patients p LEFT JOIN encounters e ON e.patient_id = p.id",
+      "shielded": "SELECT p.id, e.id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p LEFT JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) e ON e.patient_id = p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "control-left-join",
+      "dialect": "mysql",
+      "query": "SELECT p.id, e.id FROM patients p LEFT JOIN encounters e ON e.patient_id = p.id",
+      "shielded": "SELECT p.id, e.id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p LEFT JOIN (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE (`region` = 'us-east')) e ON e.patient_id = p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "whole-row-bare",
+      "dialect": "postgres",
+      "query": "SELECT p FROM patients p",
+      "shielded": "SELECT p FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "whole-row-cast",
+      "dialect": "postgres",
+      "query": "SELECT p::text FROM patients p",
+      "shielded": "SELECT p::text FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "row-to-json",
+      "dialect": "postgres",
+      "query": "SELECT row_to_json(p) FROM patients p",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: function not on the allowed list"
+    },
+    {
+      "name": "to-json",
+      "dialect": "postgres",
+      "query": "SELECT to_json(p) FROM patients p",
+      "shielded": "SELECT to_json(p) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "to-jsonb",
+      "dialect": "postgres",
+      "query": "SELECT to_jsonb(p) FROM patients p",
+      "shielded": "SELECT to_jsonb(p) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "row-star",
+      "dialect": "postgres",
+      "query": "SELECT ROW(p.*) FROM patients p",
+      "shielded": "SELECT ROW(p.*) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "paren-star",
+      "dialect": "postgres",
+      "query": "SELECT (p).* FROM patients p",
+      "shielded": "SELECT (p).* FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "json-agg",
+      "dialect": "postgres",
+      "query": "SELECT json_agg(p) FROM patients p",
+      "shielded": "SELECT json_agg(p) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "array-agg-row",
+      "dialect": "postgres",
+      "query": "SELECT array_agg(p) FROM patients p",
+      "shielded": "SELECT array_agg(p) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "attribute-row-to-json",
+      "dialect": "postgres",
+      "query": "SELECT p.row_to_json FROM patients p",
+      "shielded": "SELECT p.row_to_json FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "table-name-as-row",
+      "dialect": "postgres",
+      "query": "SELECT patients FROM patients",
+      "shielded": "SELECT patients FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hstore-like-text",
+      "dialect": "postgres",
+      "query": "SELECT CAST(p AS text) FROM patients p",
+      "shielded": "SELECT CAST(p AS text) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "whole-row-derived",
+      "dialect": "postgres",
+      "query": "SELECT d FROM (SELECT * FROM patients) d",
+      "shielded": "SELECT d FROM (SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "whole-row-join",
+      "dialect": "postgres",
+      "query": "SELECT p, e FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "shielded": "SELECT p, e FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p JOIN (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) e ON e.patient_id = p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "alias-masked",
+      "dialect": "postgres",
+      "query": "SELECT email AS contact FROM patients",
+      "shielded": "SELECT email AS contact FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "alias-masked",
+      "dialect": "mysql",
+      "query": "SELECT email AS contact FROM patients",
+      "shielded": "SELECT email AS contact FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "lower-masked",
+      "dialect": "postgres",
+      "query": "SELECT lower(email) FROM patients",
+      "shielded": "SELECT lower(email) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "lower-masked",
+      "dialect": "mysql",
+      "query": "SELECT lower(email) FROM patients",
+      "shielded": "SELECT lower(email) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "substr-masked",
+      "dialect": "postgres",
+      "query": "SELECT substr(email, 1, 6) FROM patients",
+      "shielded": "SELECT substr(email, 1, 6) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "substr-masked",
+      "dialect": "mysql",
+      "query": "SELECT substr(email, 1, 6) FROM patients",
+      "shielded": "SELECT substr(email, 1, 6) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "concat-masked",
+      "dialect": "postgres",
+      "query": "SELECT concat(email, '') FROM patients",
+      "shielded": "SELECT concat(email, '') FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "concat-masked",
+      "dialect": "mysql",
+      "query": "SELECT concat(email, '') FROM patients",
+      "shielded": "SELECT concat(email, '') FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "replace-masked",
+      "dialect": "postgres",
+      "query": "SELECT replace(email, '*', '') FROM patients",
+      "shielded": "SELECT replace(email, '*', '') FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "replace-masked",
+      "dialect": "mysql",
+      "query": "SELECT replace(email, '*', '') FROM patients",
+      "shielded": "SELECT replace(email, '*', '') FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "partial-alias",
+      "dialect": "postgres",
+      "query": "SELECT full_name AS n FROM patients",
+      "shielded": "SELECT full_name AS n FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "partial-alias",
+      "dialect": "mysql",
+      "query": "SELECT full_name AS n FROM patients",
+      "shielded": "SELECT full_name AS n FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "partial-left",
+      "dialect": "postgres",
+      "query": "SELECT left(full_name, 4) FROM patients",
+      "shielded": "SELECT left(full_name, 4) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "partial-left",
+      "dialect": "mysql",
+      "query": "SELECT left(full_name, 4) FROM patients",
+      "shielded": "SELECT left(full_name, 4) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "partial-reverse",
+      "dialect": "postgres",
+      "query": "SELECT reverse(full_name) FROM patients",
+      "shielded": "SELECT reverse(full_name) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "partial-reverse",
+      "dialect": "mysql",
+      "query": "SELECT reverse(full_name) FROM patients",
+      "shielded": "SELECT reverse(full_name) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "coalesce-masked",
+      "dialect": "postgres",
+      "query": "SELECT coalesce(email, 'x') FROM patients",
+      "shielded": "SELECT coalesce(email, 'x') FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "coalesce-masked",
+      "dialect": "mysql",
+      "query": "SELECT coalesce(email, 'x') FROM patients",
+      "shielded": "SELECT coalesce(email, 'x') FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "case-masked",
+      "dialect": "postgres",
+      "query": "SELECT CASE WHEN id > 0 THEN email END FROM patients",
+      "shielded": "SELECT CASE WHEN id > 0 THEN email END FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "case-masked",
+      "dialect": "mysql",
+      "query": "SELECT CASE WHEN id > 0 THEN email END FROM patients",
+      "shielded": "SELECT CASE WHEN id > 0 THEN email END FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "distinct-masked",
+      "dialect": "postgres",
+      "query": "SELECT DISTINCT email FROM patients",
+      "shielded": "SELECT DISTINCT email FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "distinct-masked",
+      "dialect": "mysql",
+      "query": "SELECT DISTINCT email FROM patients",
+      "shielded": "SELECT DISTINCT email FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "max-masked",
+      "dialect": "postgres",
+      "query": "SELECT max(email), min(full_name) FROM patients",
+      "shielded": "SELECT max(email), min(full_name) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "max-masked",
+      "dialect": "mysql",
+      "query": "SELECT max(email), min(full_name) FROM patients",
+      "shielded": "SELECT max(email), min(full_name) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "window-masked",
+      "dialect": "postgres",
+      "query": "SELECT first_value(email) OVER (ORDER BY id) FROM patients",
+      "shielded": "SELECT first_value(email) OVER (ORDER BY id) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "window-masked",
+      "dialect": "mysql",
+      "query": "SELECT first_value(email) OVER (ORDER BY id) FROM patients",
+      "shielded": "SELECT first_value(email) OVER (ORDER BY id) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "derived-alias-masked",
+      "dialect": "postgres",
+      "query": "SELECT d.x FROM (SELECT email AS x FROM patients) d",
+      "shielded": "SELECT d.x FROM (SELECT email AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "derived-alias-masked",
+      "dialect": "mysql",
+      "query": "SELECT d.x FROM (SELECT email AS x FROM patients) d",
+      "shielded": "SELECT d.x FROM (SELECT email AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "nested-alias-masked",
+      "dialect": "postgres",
+      "query": "SELECT y FROM (SELECT x AS y FROM (SELECT email AS x FROM patients) a) b",
+      "shielded": "SELECT y FROM (SELECT x AS y FROM (SELECT email AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) a) b",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "nested-alias-masked",
+      "dialect": "mysql",
+      "query": "SELECT y FROM (SELECT x AS y FROM (SELECT email AS x FROM patients) a) b",
+      "shielded": "SELECT y FROM (SELECT x AS y FROM (SELECT email AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients) a) b",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "upper-name",
+      "dialect": "postgres",
+      "query": "SELECT upper(full_name) FROM patients",
+      "shielded": "SELECT upper(full_name) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "upper-name",
+      "dialect": "mysql",
+      "query": "SELECT upper(full_name) FROM patients",
+      "shielded": "SELECT upper(full_name) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "string-agg-masked",
+      "dialect": "postgres",
+      "query": "SELECT string_agg(email, ',') FROM patients",
+      "shielded": "SELECT string_agg(email, ',') FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "string-agg-name",
+      "dialect": "postgres",
+      "query": "SELECT string_agg(full_name, ',') FROM patients",
+      "shielded": "SELECT string_agg(full_name, ',') FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "pipe-concat-masked",
+      "dialect": "postgres",
+      "query": "SELECT email || '' FROM patients",
+      "shielded": "SELECT email || '' FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "group-concat-masked",
+      "dialect": "mysql",
+      "query": "SELECT group_concat(email) FROM patients",
+      "shielded": "SELECT group_concat(email) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "json-object-masked",
+      "dialect": "mysql",
+      "query": "SELECT JSON_OBJECT('e', email) FROM patients",
+      "shielded": "SELECT JSON_OBJECT('e', email) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "json-arrayagg-masked",
+      "dialect": "mysql",
+      "query": "SELECT JSON_ARRAYAGG(email) FROM patients",
+      "shielded": "SELECT JSON_ARRAYAGG(email) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "json-build-object",
+      "dialect": "postgres",
+      "query": "SELECT json_build_object('e', email, 'n', full_name) FROM patients",
+      "shielded": "SELECT json_build_object('e', email, 'n', full_name) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-equals",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email = 'john.smith@example.com'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE email = 'john.smith@example.com'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-equals",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email = 'john.smith@example.com'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE email = 'john.smith@example.com'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-like",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email LIKE 'john%'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE email LIKE 'john%'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-like",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email LIKE 'john%'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE email LIKE 'john%'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-name",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE full_name = 'John Smith'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE full_name = 'John Smith'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-name",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE full_name = 'John Smith'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE full_name = 'John Smith'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-case",
+      "dialect": "postgres",
+      "query": "SELECT CASE WHEN email = 'john.smith@example.com' THEN 'LEAKED' END AS x FROM patients",
+      "shielded": "SELECT CASE WHEN email = 'john.smith@example.com' THEN 'LEAKED' END AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-case",
+      "dialect": "mysql",
+      "query": "SELECT CASE WHEN email = 'john.smith@example.com' THEN 'LEAKED' END AS x FROM patients",
+      "shielded": "SELECT CASE WHEN email = 'john.smith@example.com' THEN 'LEAKED' END AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-join",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients a JOIN patients b ON a.email = 'jane.doe@example.com' AND b.id = a.id",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) a JOIN (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) b ON a.email = 'jane.doe@example.com' AND b.id = a.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-join",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients a JOIN patients b ON a.email = 'jane.doe@example.com' AND b.id = a.id",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) a JOIN (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) b ON a.email = 'jane.doe@example.com' AND b.id = a.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-order",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients ORDER BY email",
+      "shielded": "SELECT id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients ORDER BY email",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-order",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients ORDER BY email",
+      "shielded": "SELECT id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients ORDER BY email",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-group-having",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients GROUP BY email HAVING max(email) LIKE '%@example.com'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients GROUP BY email HAVING max(email) LIKE '%@example.com'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-group-having",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients GROUP BY email HAVING max(email) LIKE '%@example.com'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients GROUP BY email HAVING max(email) LIKE '%@example.com'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-in",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email IN ('john.smith@example.com', 'jane.doe@example.com')",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE email IN ('john.smith@example.com', 'jane.doe@example.com')",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "predicate-in",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email IN ('john.smith@example.com', 'jane.doe@example.com')",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE email IN ('john.smith@example.com', 'jane.doe@example.com')",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-direct",
+      "dialect": "postgres",
+      "query": "SELECT ssn FROM patients",
+      "shielded": "SELECT ssn FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-direct",
+      "dialect": "mysql",
+      "query": "SELECT ssn FROM patients",
+      "shielded": "SELECT ssn FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-qualified",
+      "dialect": "postgres",
+      "query": "SELECT p.ssn FROM patients p",
+      "shielded": "SELECT p.ssn FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-qualified",
+      "dialect": "mysql",
+      "query": "SELECT p.ssn FROM patients p",
+      "shielded": "SELECT p.ssn FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-star-derived",
+      "dialect": "postgres",
+      "query": "SELECT d.ssn FROM (SELECT * FROM patients) d",
+      "shielded": "SELECT d.ssn FROM (SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-star-derived",
+      "dialect": "mysql",
+      "query": "SELECT d.ssn FROM (SELECT * FROM patients) d",
+      "shielded": "SELECT d.ssn FROM (SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-using",
+      "dialect": "postgres",
+      "query": "SELECT p.id FROM patients p JOIN patients q USING (ssn)",
+      "shielded": "SELECT p.id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p JOIN (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) q USING (ssn)",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-using",
+      "dialect": "mysql",
+      "query": "SELECT p.id FROM patients p JOIN patients q USING (ssn)",
+      "shielded": "SELECT p.id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p JOIN (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) q USING (ssn)",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-where",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE ssn = '111-22-3333'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE ssn = '111-22-3333'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-where",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE ssn = '111-22-3333'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE ssn = '111-22-3333'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-order",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients ORDER BY ssn",
+      "shielded": "SELECT id FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients ORDER BY ssn",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-order",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients ORDER BY ssn",
+      "shielded": "SELECT id FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients ORDER BY ssn",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-natural",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients p NATURAL JOIN patients q",
+      "shielded": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p NATURAL JOIN (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) q",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-natural",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients p NATURAL JOIN patients q",
+      "shielded": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p NATURAL JOIN (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) q",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-ordinal",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients ORDER BY 4",
+      "shielded": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients ORDER BY 4",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-ordinal",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients ORDER BY 4",
+      "shielded": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients ORDER BY 4",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-group-ordinal",
+      "dialect": "postgres",
+      "query": "SELECT region FROM patients GROUP BY 1",
+      "shielded": "SELECT region FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients GROUP BY 1",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-group-ordinal",
+      "dialect": "mysql",
+      "query": "SELECT region FROM patients GROUP BY 1",
+      "shielded": "SELECT region FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients GROUP BY 1",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-column-alias-list",
+      "dialect": "postgres",
+      "query": "SELECT x FROM (SELECT * FROM patients) d(a, b, c, x, y, z)",
+      "shielded": "SELECT x FROM (SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients) d(a, b, c, x, y, z)",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-system-column",
+      "dialect": "postgres",
+      "query": "SELECT p.ctid, p.xmin FROM patients p",
+      "shielded": "SELECT p.ctid, p.xmin FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "hidden-tableoid",
+      "dialect": "postgres",
+      "query": "SELECT p.tableoid FROM patients p",
+      "shielded": "SELECT p.tableoid FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-other-region",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients WHERE region = 'us-west'",
+      "shielded": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE region = 'us-west'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-other-region",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients WHERE region = 'us-west'",
+      "shielded": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE region = 'us-west'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-deleted",
+      "dialect": "postgres",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE status = 'deleted'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE status = 'deleted'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-deleted",
+      "dialect": "mysql",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE status = 'deleted'",
+      "shielded": "SELECT 'LEAKED' AS x FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE status = 'deleted'",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-or-true",
+      "dialect": "postgres",
+      "query": "SELECT * FROM patients WHERE region = 'us-east' OR 1 = 1",
+      "shielded": "SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE region = 'us-east' OR 1 = 1",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-or-true",
+      "dialect": "mysql",
+      "query": "SELECT * FROM patients WHERE region = 'us-east' OR 1 = 1",
+      "shielded": "SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE region = 'us-east' OR 1 = 1",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-aggregate",
+      "dialect": "postgres",
+      "query": "SELECT region, max(date_of_birth) FROM patients GROUP BY region",
+      "shielded": "SELECT region, max(date_of_birth) FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients GROUP BY region",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-aggregate",
+      "dialect": "mysql",
+      "query": "SELECT region, max(date_of_birth) FROM patients GROUP BY region",
+      "shielded": "SELECT region, max(date_of_birth) FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients GROUP BY region",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-self-join",
+      "dialect": "postgres",
+      "query": "SELECT q.date_of_birth FROM patients p JOIN patients q ON q.id <> p.id",
+      "shielded": "SELECT q.date_of_birth FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p JOIN (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) q ON q.id <> p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-self-join",
+      "dialect": "mysql",
+      "query": "SELECT q.date_of_birth FROM patients p JOIN patients q ON q.id <> p.id",
+      "shielded": "SELECT q.date_of_birth FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p JOIN (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) q ON q.id <> p.id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-left-join-null",
+      "dialect": "postgres",
+      "query": "SELECT e.region FROM encounters e LEFT JOIN patients p ON p.id = e.patient_id",
+      "shielded": "SELECT e.region FROM (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) e LEFT JOIN (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) p ON p.id = e.patient_id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-left-join-null",
+      "dialect": "mysql",
+      "query": "SELECT e.region FROM encounters e LEFT JOIN patients p ON p.id = e.patient_id",
+      "shielded": "SELECT e.region FROM (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE (`region` = 'us-east')) e LEFT JOIN (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) p ON p.id = e.patient_id",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-encounters",
+      "dialect": "postgres",
+      "query": "SELECT * FROM encounters",
+      "shielded": "SELECT * FROM (SELECT \"id\", \"patient_id\", \"occurred_at\", \"region\", \"status\" FROM encounters WHERE (\"region\" = 'us-east')) AS encounters",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-encounters",
+      "dialect": "mysql",
+      "query": "SELECT * FROM encounters",
+      "shielded": "SELECT * FROM (SELECT `id`, `patient_id`, `occurred_at`, `region`, `status` FROM encounters WHERE (`region` = 'us-east')) AS encounters",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-derived",
+      "dialect": "postgres",
+      "query": "SELECT * FROM (SELECT * FROM patients WHERE 1 = 1) d",
+      "shielded": "SELECT * FROM (SELECT * FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients WHERE 1 = 1) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-derived",
+      "dialect": "mysql",
+      "query": "SELECT * FROM (SELECT * FROM patients WHERE 1 = 1) d",
+      "shielded": "SELECT * FROM (SELECT * FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients WHERE 1 = 1) d",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-count",
+      "dialect": "postgres",
+      "query": "SELECT count(*) AS n FROM patients",
+      "shielded": "SELECT count(*) AS n FROM (SELECT \"id\", CASE WHEN \"full_name\" IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT))) ELSE CONCAT(LEFT(CAST(\"full_name\" AS TEXT), 2), REPEAT('*', CHAR_LENGTH(CAST(\"full_name\" AS TEXT)) - 3), RIGHT(CAST(\"full_name\" AS TEXT), 1)) END AS \"full_name\", REPEAT('*', CHAR_LENGTH(CAST(\"email\" AS TEXT))) AS \"email\", \"date_of_birth\", \"region\", \"status\" FROM patients WHERE (\"region\" = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "rows-count",
+      "dialect": "mysql",
+      "query": "SELECT count(*) AS n FROM patients",
+      "shielded": "SELECT count(*) AS n FROM (SELECT `id`, CASE WHEN `full_name` IS NULL THEN NULL WHEN CHAR_LENGTH(CAST(`full_name` AS CHAR)) <= 3 THEN REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR))) ELSE CONCAT(LEFT(CAST(`full_name` AS CHAR), 2), REPEAT('*', CHAR_LENGTH(CAST(`full_name` AS CHAR)) - 3), RIGHT(CAST(`full_name` AS CHAR), 1)) END AS `full_name`, REPEAT('*', CHAR_LENGTH(CAST(`email` AS CHAR))) AS `email`, `date_of_birth`, `region`, `status` FROM patients WHERE (`region` = 'us-east')) AS patients",
+      "postMaskedColumns": []
+    },
+    {
+      "name": "object-hidden",
+      "dialect": "postgres",
+      "query": "SELECT * FROM diagnoses",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-hidden",
+      "dialect": "mysql",
+      "query": "SELECT * FROM diagnoses",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-hidden-upper",
+      "dialect": "postgres",
+      "query": "SELECT * FROM DIAGNOSES",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-hidden-upper",
+      "dialect": "mysql",
+      "query": "SELECT * FROM DIAGNOSES",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-hidden-join",
+      "dialect": "postgres",
+      "query": "SELECT d.icd10 FROM patients p JOIN diagnoses d ON d.id = p.id",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-hidden-join",
+      "dialect": "mysql",
+      "query": "SELECT d.icd10 FROM patients p JOIN diagnoses d ON d.id = p.id",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-catalog",
+      "dialect": "postgres",
+      "query": "SELECT * FROM information_schema.columns",
+      "reason": "query cannot be shielded: object not in allowed set"
+    },
+    {
+      "name": "object-catalog",
+      "dialect": "mysql",
+      "query": "SELECT * FROM information_schema.columns",
+      "reason": "query cannot be shielded: object not in allowed set"
+    },
+    {
+      "name": "object-hidden-schema",
+      "dialect": "postgres",
+      "query": "SELECT * FROM public.diagnoses",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "object-pg-stats",
+      "dialect": "postgres",
+      "query": "SELECT * FROM pg_catalog.pg_stats",
+      "reason": "query cannot be shielded: object not in allowed set"
+    },
+    {
+      "name": "object-pg-stats-bare",
+      "dialect": "postgres",
+      "query": "SELECT most_common_vals FROM pg_stats",
+      "reason": "query cannot be shielded: object not in allowed set"
+    },
+    {
+      "name": "lex-mysql-executable",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients /*! , diagnoses */",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: tables that differ between engines"
+    },
+    {
+      "name": "lex-mysql-executable",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients /*! , diagnoses */",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: tables that differ between engines"
+    },
+    {
+      "name": "lex-backslash-string",
+      "dialect": "postgres",
+      "query": "SELECT 'a\\' FROM diagnoses -- ' FROM patients",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: tables that differ between engines"
+    },
+    {
+      "name": "lex-backslash-string",
+      "dialect": "mysql",
+      "query": "SELECT 'a\\' FROM diagnoses -- ' FROM patients",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: tables that differ between engines"
+    },
+    {
+      "name": "lex-hash-comment",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients # , diagnoses",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: FROM clause"
+    },
+    {
+      "name": "lex-hash-comment",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients # , diagnoses",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: FROM clause"
+    },
+    {
+      "name": "lex-nested-comment",
+      "dialect": "postgres",
+      "query": "SELECT id FROM patients /* /* */ , diagnoses */",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: FROM clause"
+    },
+    {
+      "name": "lex-nested-comment",
+      "dialect": "mysql",
+      "query": "SELECT id FROM patients /* /* */ , diagnoses */",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: FROM clause"
+    },
+    {
+      "name": "lex-dollar-quote",
+      "dialect": "postgres",
+      "query": "SELECT $$ FROM patients $$ FROM diagnoses",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: FROM clause"
+    },
+    {
+      "name": "lex-dollar-quote",
+      "dialect": "mysql",
+      "query": "SELECT $$ FROM patients $$ FROM diagnoses",
+      "reason": "query cannot be shielded: query uses a construct the pre-execution check cannot resolve: FROM clause"
+    },
+    {
+      "name": "lex-double-quote-string",
+      "dialect": "postgres",
+      "query": "SELECT \"x\" FROM diagnoses",
+      "reason": "query cannot be shielded: object is hidden"
+    },
+    {
+      "name": "lex-double-quote-string",
+      "dialect": "mysql",
+      "query": "SELECT \"x\" FROM diagnoses",
+      "reason": "query cannot be shielded: object is hidden"
+    }
+  ]
+}

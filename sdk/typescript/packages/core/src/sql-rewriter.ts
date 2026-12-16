@@ -1796,7 +1796,11 @@ export function prepareSqlQuery(
   }
 
   if (columns !== undefined) {
-    const shielded = rewriter.shieldQuery(query, policy, columns, options.dialect);
+    // Deliberately not `rewriter.shieldQuery`: a caller-supplied rewriter may override a
+    // public method, and the shield is enforcement, so it always runs this SDK's own
+    // implementation. (The .NET wrapper does the same, for the same reason.) A custom
+    // rewriter still governs the unshielded path below, which is an optimization.
+    const shielded = new SqlQueryRewriter().shieldQuery(query, policy, columns, options.dialect);
     if (shielded.query === undefined) return denied(shielded.denialReason ?? "access denied");
     return {
       allowed: true,
