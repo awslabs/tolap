@@ -6,7 +6,7 @@ under the fixture's policy and, when allowed, executed against the real Postgres
 integration database in both enforcement modes, with the post-execution pipeline run over
 the rows. The assertion is the one that matters to a caller: the output holds no hidden
 value (``patients.ssn``, anything from the hidden table ``diagnoses``) and no masked value
-in clear (``patients.email``).
+in clear (``patients.email``, ``patients.full_name``).
 
 It exists because both pre-check bypasses found so far (whole-row references, and
 functions that read a table named in a string) were invisible to tests written against the
@@ -45,6 +45,8 @@ def _secrets(rows_by_query) -> set[str]:
         local = str(email).split("@", 1)[0]
         if len(local) >= 4:
             secrets.add(local)
+    for (full_name,) in rows_by_query("SELECT full_name FROM patients"):
+        secrets.add(str(full_name))
     for (icd10,) in rows_by_query("SELECT icd10 FROM diagnoses"):
         secrets.add(str(icd10))
     return secrets

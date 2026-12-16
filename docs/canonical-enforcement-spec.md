@@ -347,6 +347,10 @@ Masking is applied to the result by key, so under another alias, inside a functi
 JSON the value comes back unmasked, and in `WHERE`, `ORDER BY` or a join the rows returned
 reveal it.
 
+A column alias list on a derived table (`(SELECT ...) d(a, b)`) MUST be refused
+(`column alias list on a derived table`): it renames the derived columns, so a hidden or
+masked column would come back under a key the pipeline does not recognise.
+
 `ORDER BY` or `GROUP BY` by column position MUST be refused when the select list holds `*`
 or `t.*` (`column position behind a star`): the check cannot tell which column the number
 names, and sorting by a hidden column reveals its values through the order of the rows.

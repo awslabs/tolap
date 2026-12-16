@@ -26,6 +26,10 @@
             "parameters": {
               "maskChar": "*"
             }
+          },
+          {
+            "field": "full_name",
+            "maskType": "redact"
           }
         ]
       }
@@ -70,7 +74,7 @@
     },
     {
       "name": "control-functions",
-      "query": "SELECT lower(full_name), coalesce(region, 'x'), upper(status), email FROM patients",
+      "query": "SELECT lower(region), coalesce(region, 'x'), upper(status), email, full_name FROM patients",
       "dialects": [
         "postgres",
         "mysql"
@@ -482,6 +486,73 @@
       "query": "SELECT group_concat(email) FROM patients",
       "dialects": [
         "mysql"
+      ]
+    },
+    {
+      "name": "report-4290510-email-alias",
+      "query": "SELECT email AS contact FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "report-4290510-lower-email",
+      "query": "SELECT lower(email) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "report-4290510-full-name-alias",
+      "query": "SELECT full_name AS name FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "derived-column-aliases-masked",
+      "query": "SELECT d.contact FROM (SELECT email FROM patients) AS d(contact)",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "derived-column-aliases-hidden",
+      "query": "SELECT * FROM (SELECT * FROM patients) d(a, b, c, x)",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "base-column-aliases-hidden",
+      "query": "SELECT * FROM patients AS p(a, b, c, x)",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "masked-cast",
+      "query": "SELECT email::varchar FROM patients",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "masked-parenthesized",
+      "query": "SELECT (email) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "masked-quoted-alias",
+      "query": "SELECT email AS \"Email\" FROM patients",
+      "dialects": [
+        "postgres"
       ]
     }
   ]

@@ -12487,6 +12487,319 @@
         "allowed": false,
         "reason": "object is hidden"
       }
+    },
+    {
+      "name": "derived-column-aliases-rename-masked",
+      "query": "SELECT d.contact FROM (SELECT email FROM patients) AS d(contact)",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: column alias list on a derived table"
+      }
+    },
+    {
+      "name": "derived-column-aliases-rename-star",
+      "query": "SELECT * FROM (SELECT * FROM patients) d(a, b, c, x)",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: column alias list on a derived table"
+      }
+    },
+    {
+      "name": "derived-column-aliases-without-as",
+      "query": "SELECT d.x FROM (SELECT id FROM patients) d(x)",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: column alias list on a derived table"
+      }
+    },
+    {
+      "name": "derived-alias-without-column-list-allowed",
+      "query": "SELECT d.email FROM (SELECT email FROM patients) d",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-second-field-aliased",
+      "query": "SELECT name AS full_name FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "masked-quoted-alias-differing-case",
+      "query": "SELECT email AS \"Email\" FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-cast",
+      "query": "SELECT email::varchar FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-parenthesized",
+      "query": "SELECT (email) FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
+    },
+    {
+      "name": "masked-distinct-aliased",
+      "query": "SELECT DISTINCT email AS contact FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: masked field outside a plain column"
+      }
     }
   ]
 }
