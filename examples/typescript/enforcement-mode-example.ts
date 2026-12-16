@@ -114,7 +114,9 @@ export interface ModeRun {
 
 /** Prepare in `mode`, execute, then run the mandatory post pass. */
 export function run(policy: EffectivePolicy, mode: SqlEnforcementMode): ModeRun {
-  const prep = prepareSqlQuery(QUERY, policy, { dialect: SqlDialect.Postgres, mode });
+  // This example demonstrates the pre-execution checks and modes, so it runs
+  // unshielded; see the shield section of docs/implementation-guide-typescript.md.
+  const prep = prepareSqlQuery(QUERY, policy, { dialect: SqlDialect.Postgres, mode, allowUnshielded: true });
   if (!prep.allowed) throw new Error(`Access denied: ${prep.denialReason}`);
 
   const fromDatabase = fakeDatabase(prep.query);

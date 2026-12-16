@@ -642,6 +642,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       { toolName: "pg-query" },
       "SELECT id, region, full_name FROM patients ORDER BY id",
       (query) => rows(query),
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(ids(result)).toEqual([1, 3]);
@@ -665,6 +668,7 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       "SELECT id, region FROM patients ORDER BY id",
       undefined,
       SqlDialect.Postgres,
+      { allowUnshielded: true },
     );
 
     expect(prep.query).toContain('"region"');
@@ -688,6 +692,7 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       "SELECT id, region FROM patients",
       undefined,
       SqlDialect.MySql,
+      { allowUnshielded: true },
     );
 
     expect(prep.query).toBe("SELECT id, region FROM patients WHERE `region` = 'us-east'");
@@ -709,6 +714,7 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       "SELECT id, region FROM patients ORDER BY id",
       undefined,
       "oracle",
+      { allowUnshielded: true },
     );
 
     // Nothing pushed down, every filter reported...
@@ -744,6 +750,7 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       },
       undefined,
       SqlDialect.Postgres,
+      { allowUnshielded: true },
     );
 
     expect(seen[0]).toContain('"region"');
@@ -763,6 +770,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       ),
       { toolName: "pg-query" },
       "SELECT id, region FROM patients ORDER BY id",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(prep.allowed).toBe(true);
@@ -785,6 +795,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       ctx,
       { toolName: "pg-query" },
       "SELECT id, region FROM patients ORDER BY id",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(prep.allowed).toBe(true);
@@ -810,6 +823,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       contextFor(policy),
       { toolName: "pg-query" },
       "SELECT id FROM patients",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(prep.allowed).toBe(false);
@@ -825,6 +841,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       contextFor(policyOf({ hiddenFields: ["ssn"] })),
       { toolName: "pg-query" },
       "SELECT id, ssn FROM patients",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(prep.allowed).toBe(false);
@@ -836,6 +855,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       contextFor(policyOf({})),
       { toolName: "pg-query" },
       "   ",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     expect(prep.allowed).toBe(false);
     expect(prep.denialReason).toBe("query is empty");
@@ -852,6 +874,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
           invoked = true;
           return [];
         },
+        undefined,
+        undefined,
+        { allowUnshielded: true },
       ),
     ).rejects.toThrow(/Access denied/);
     expect(invoked).toBe(false);
@@ -871,6 +896,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       ctx,
       { toolName: "pg-query", objectName: "patients" },
       "SELECT id FROM encounters",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     expect(unlisted.allowed).toBe(false);
     expect(unlisted.denialReason).toContain("not in allowed set");
@@ -882,6 +910,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       contextFor(both),
       { toolName: "pg-query", objectName: "patients" },
       "SELECT id FROM encounters",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     expect(mismatch.allowed).toBe(false);
     expect(mismatch.denialReason).toBe(OBJECT_MISMATCH_REASON);
@@ -892,6 +923,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
         ctx,
         { toolName: "pg-query", objectName: "patients" },
         "SELECT id FROM public.patients",
+        undefined,
+        undefined,
+        { allowUnshielded: true },
       ).allowed,
     ).toBe(true);
 
@@ -901,6 +935,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       ctx,
       { toolName: "pg-query", objectName: "billing_internal" },
       "SELECT id FROM patients",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     expect(refused.allowed).toBe(false);
     expect(refused.denialReason).toContain("not in allowed set");
@@ -928,6 +965,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
           { id: 2, region: "eu-west" },
         ];
       },
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(seen).toBe(
@@ -948,6 +988,9 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       tampered,
       { toolName: "pg-query" },
       "SELECT id FROM patients",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     expect(prep.allowed).toBe(false);
     expect(prep.denialReason).toContain("signature");
@@ -966,6 +1009,8 @@ describe("prepareSqlQuery / executeSqlWithEnforcement", () => {
       { toolName: "pg-query" },
       "SELECT id, region FROM patients",
       new SqlQueryRewriter({ diagnostics: (m) => messages.push(m) }),
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(prep.allowed).toBe(true);

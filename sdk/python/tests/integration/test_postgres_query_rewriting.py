@@ -531,7 +531,7 @@ class TestPrepareSqlQueryAgainstLivePostgres:
             max_results=10,
         )
 
-        prep = prepare_sql_query("SELECT id, region FROM patients ORDER BY id", policy)
+        prep = prepare_sql_query("SELECT id, region FROM patients ORDER BY id", policy, allow_unshielded=True)
 
         assert prep.allowed is True
         assert prep.fully_pushed_down is True
@@ -544,7 +544,7 @@ class TestPrepareSqlQueryAgainstLivePostgres:
         unfiltered rows, which is why `allowed` has to be checked."""
         policy = _policy(hidden_fields=["ssn"])
 
-        prep = prepare_sql_query("SELECT id, ssn FROM patients", policy)
+        prep = prepare_sql_query("SELECT id, ssn FROM patients", policy, allow_unshielded=True)
 
         assert prep.allowed is False
         assert prep.query == "SELECT id, ssn FROM patients"
@@ -555,7 +555,7 @@ class TestPrepareSqlQueryAgainstLivePostgres:
         matches = RowFilter(field="region", operator=FilterOperator.matches, value="us-(east|west)")
         policy = _policy(row_filters=[matches])
 
-        prep = prepare_sql_query("SELECT id, region FROM patients ORDER BY id", policy)
+        prep = prepare_sql_query("SELECT id, region FROM patients ORDER BY id", policy, allow_unshielded=True)
 
         assert prep.unpushable_filters == [matches]
         assert prep.fully_pushed_down is False
@@ -576,7 +576,7 @@ class TestPrepareSqlQueryAgainstLivePostgres:
             ]
         )
 
-        prep = prepare_sql_query("SELECT id FROM patients ORDER BY id", policy)
+        prep = prepare_sql_query("SELECT id FROM patients ORDER BY id", policy, allow_unshielded=True)
         rows = _run(db_conn, prep.query)
 
         assert len(rows) == 4
@@ -590,7 +590,7 @@ class TestPrepareSqlQueryAgainstLivePostgres:
             ]
         )
 
-        prep = prepare_sql_query("SELECT id, region FROM patients ORDER BY id", policy)
+        prep = prepare_sql_query("SELECT id, region FROM patients ORDER BY id", policy, allow_unshielded=True)
         rows = _run(db_conn, prep.query)
 
         assert len(rows) == 4

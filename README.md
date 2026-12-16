@@ -27,7 +27,7 @@ databases, APIs, knowledge bases and object storage. Three SDKs, byte-identical.
 ![License](https://img.shields.io/badge/License-Apache_2.0-2DD4BF?style=flat-square)
 ![SDKs](https://img.shields.io/badge/SDKs-.NET_·_Python_·_TypeScript-F59E0B?style=flat-square)
 ![Schema](https://img.shields.io/badge/schema-v1.0-64748B?style=flat-square)
-![Version](https://img.shields.io/badge/packages-1.2.1-64748B?style=flat-square)
+![Version](https://img.shields.io/badge/packages-1.2.2-64748B?style=flat-square)
 
 **[Documentation](docs/architecture.md)** ·
 **[Quick Start](#quick-start)** ·
@@ -277,6 +277,88 @@ to.
 
 See [`examples/python/enforcement_mode_example.py`](examples/python/enforcement_mode_example.py)
 for a runnable side-by-side comparison.
+
+### Shielding every table a query reads
+
+The pre-execution check refuses SQL it recognises as unsafe. SQL has more constructs than any
+check can list, and each bypass reported so far was one the check didn't yet model: whole-row
+references, functions that read tables by name, aliased masked columns, column alias lists.
+The **column shield** closes that whole class rather than patching one construct at a time.
+
+Give the preparation step each table's columns (`table_columns` in Python, `tableColumns` in
+TypeScript and .NET), for example from `information_schema.columns`. TOLAP then replaces every
+table the query reads with a subquery that holds only what the policy allows:
+
+```sql
+SELECT id, email FROM patients p
+-- becomes
+SELECT id, email
+FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email",
+             "region"
+      FROM patients WHERE ("region" = 'us-east')) p
+```
+
+The alias in `SELECT email AS contact` is *not* what this enables: the pre-execution check
+still refuses a masked column under an alias, because the post-execution pass masks by key
+and would not recognise `contact`. The shield's job is the constructs that check cannot
+model at all.
+
+In the subquery:
+
+- hidden columns aren't there;
+- masks are already applied, and match the post pass byte for byte;
+- excluded rows are already filtered out.
+
+Whatever the query then does with the table's name (`p::text`, `to_json(p)`,
+`p.row_to_json`, a column alias list, `ORDER BY 4`), it only reaches what the policy
+allows. This was verified
+against live PostgreSQL and MySQL **with the pre-execution check switched off**: 156 attack
+queries across two corpora, each run on every engine it targets, and no protected value came
+back.
+
+It fails closed. A table missing from your column map, a construct the table locator doesn't
+model (CTEs, `UNION`, subqueries outside `FROM`, `LATERAL`, several statements) or an unknown
+dialect refuses the query rather than running it unshielded.
+
+**It's the default, and skipping it is explicit.** Preparing a query without a column map
+raises unless you also pass `allow_unshielded=True` (`allowUnshielded: true`), so an
+unshielded query is a decision you can see at the call site and grep for, never one you get
+by leaving an argument out. Passing both raises. `postOnly` can't shield — it promises your
+SQL byte for byte — so it needs the opt-out too, since it faces the same leaks the shield
+closes.
+
+What to know before relying on it:
+
+- **Combining a map with `postOnly` is an error**, because `postOnly` promises your SQL
+  untouched.
+- **It adds to the other checks and replaces none of them.** The pre-execution check still
+  runs, and **the post pass is still mandatory**.
+- **Some masks aren't written in SQL**, so the shield passes those columns through and the
+  pre-execution check and post pass enforce them as before. This covers:
+  - `hash`, because its salt must never appear in a statement;
+  - every mask on dialects other than PostgreSQL and MySQL;
+  - mask settings with no safe SQL literal;
+  - a masked column that a row filter compares.
+
+  These columns are listed in `postMaskedColumns`.
+- **A row filter on a hidden column returns zero rows.** The filter is applied inside the
+  subquery, but the post pass then finds the column absent and drops each row. That fails
+  closed, but don't hide a column you filter on.
+- **Your column map has to be current.** A column added after you read the schema is not
+  selected. A dropped column fails the query at the database.
+- **Mask lengths follow the database's text form.** On non-text columns the preserved
+  length is that of the engine's text rendering. TypeScript and .NET count lengths in UTF-16
+  units, as their masks already do.
+- **If you opt out, one construct is still unmodelled.** PostgreSQL reads `p.f` as `f(p)`,
+  so a function over the table's row type can be called through a column reference. The
+  built-in row-returning names (`row_to_json`, `to_json`, `to_jsonb`, `json_agg`,
+  `jsonb_agg`, `array_agg`, `any_value`, `arbitrary`, `hstore`) are refused by name, but a
+  function your own deployment defines over that composite type cannot be. Under the shield
+  the row holds only visible columns, so there is nothing hidden for it to return — another
+  reason to keep the map.
+
+The full rules are in the
+[spec](docs/canonical-enforcement-spec.md#the-column-shield-tablecolumns).
 
 ## How It Works
 
@@ -763,6 +845,12 @@ v1.0 policies.
   context can't be pointed at something else. Delegation chains only narrow, so a sub-agent
   can't hand itself more authority than it was given. Opt-in, and remember the purpose is
   caller-asserted.
+- **SQL checks are refusal lists unless you shield — so shielding is the default.** Without
+  a column map, the pre-execution check refuses the SQL constructs it knows are unsafe,
+  which is only as complete as the list of constructs it models. With one, the
+  [column shield](#shielding-every-table-a-query-reads) makes the database itself return
+  only what the policy allows. Preparing a query without a map raises unless you explicitly
+  pass `allow_unshielded`, so the weaker guarantee is something you choose in writing.
 - **The schema won't let you skip the audit fields.** Who granted it, when, and why are
   required on every assignment. That's a constraint on the *stored* document, so validate
   against the schema in your store — the SDK won't reject an assignment missing them at load

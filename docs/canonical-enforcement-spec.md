@@ -332,6 +332,17 @@ PostgreSQL returns such a row as one value under one key, so the post-execution 
 which removes and masks fields by key, cannot reach the fields inside it. `t.*` as a whole
 select-list entry is still allowed: the engine expands it into one key per column.
 
+PostgreSQL also treats `f(t)` and `t.f` as the same call, so a qualified reference whose leaf
+names a function that takes a whole row is the same reference in attribute notation and MUST
+be refused the same way: `p.row_to_json` is `row_to_json(p)`. The check cannot know a table's
+columns, so it refuses the reference whether or not a column of that name exists and would
+win the lookup. The names it refuses are `any_value`, `arbitrary`, `array_agg`, `hstore`,
+`json_agg`, `jsonb_agg`, `row_to_json`, `to_json` and `to_jsonb` -- the built-ins that accept
+a composite value and return its contents. A function a deployment defines over the table's
+composite type is not on that list and is not modelled; a deployment that has one SHOULD keep
+the column map (§[the column shield](#the-column-shield-tablecolumns)) rather than opting out of it, since
+the shield replaces the table with a subquery whose row holds only visible columns.
+
 A query MUST call only functions on the shared allow-list
 (`fixtures/enforcement/sql-allowed-functions.json`), and any other call MUST be refused
 (`function not on the allowed list`). The check cannot see what an unknown function reads:
@@ -461,6 +472,110 @@ open, and a NUL or newline can truncate a statement or terminate a `--` comment.
 rewriter MUST refuse to push a value containing a backslash or control character and
 MUST validate identifiers against a conservative pattern rather than merely quoting
 them.
+
+### The column shield (`tableColumns`)
+
+Every bypass of the SQL pre-check reported so far (whole-row references, functions that read
+tables by name, masked columns under an alias, derived-table column alias lists) was a
+construct the check did not yet model. The pre-check refuses what it recognises. It cannot
+recognise everything a SQL engine accepts. The **column shield** closes that class at the
+source. It is turned on by giving the preparation step the column list of every table the
+caller may read, which is the default (see below):
+
+```sql
+SELECT id, email FROM patients p
+-- becomes
+SELECT id, email
+FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email",
+             "region"
+      FROM patients WHERE ("region" = 'us-east')) p
+```
+
+The alias in `SELECT email AS contact` is *not* what this enables: the pre-execution check
+still refuses a masked column under an alias, because the post-execution pass masks by key
+and would not recognise `contact`. The shield's job is the constructs that check cannot
+model at all.
+
+**Supplying the column map is the default, and omitting it MUST be explicit.** An
+implementation MUST refuse to prepare a query when neither a column map nor an explicit
+opt-out is given, and the refusal MUST be an error raised to the caller rather than a
+denied query: it is a configuration mistake, not an unsafe query. The opt-out is a
+separate, named argument (`allow_unshielded` / `allowUnshielded`), so that every
+unshielded call site says so in the code. Supplying both MUST raise -- they ask for
+opposite things. `PostOnly` cannot shield, because it promises the query byte for byte,
+so it requires the opt-out too: it is exposed to exactly the leak class the shield closes,
+and MUST NOT inherit the weaker guarantee silently.
+
+Each base table the query names is replaced in place by a derived table that:
+
+1. selects only the columns the policy leaves visible: no `hiddenFields`, and nothing
+   outside `allowedFields` (matched as `table.column`);
+2. applies each `maskedFields` rule in SQL, using the most restrictive rule that matches the
+   qualified or bare name. A mask's SQL form MUST return exactly what §6 returns for the
+   column's text form, NULL included, so that masking again in the post pass changes nothing;
+3. applies the row filters that concern the table (unqualified, or qualified with its name)
+   to the table's own rows, inside the subquery;
+4. keeps the caller's alias, or is aliased by the table's own name when it had none.
+
+The outer query is otherwise left as written. Its select list and `WHERE` are not rewritten,
+because the subqueries already restrict each table, but its limit is still clamped. Whatever
+the outer query does with a table's name (`p::text`, `to_json(p)`, `p.row_to_json`, a column
+alias list, a position behind a star), it now reads only the shielded columns.
+
+**The shield adds to the other checks and replaces none of them.** The pre-execution check
+still runs first and still refuses what it refuses. The table and function allow-lists are
+still what stop a query reading an unlisted table or calling `pg_read_file`. The
+post-execution pass is still mandatory.
+
+**Masks without an exact SQL form are not written in SQL.** The column passes through the
+subquery unmasked and is reported in `postMaskedColumns`; the pre-check and the post pass
+enforce it as before. This applies to:
+
+- `hash`: its salt (§13.2) MUST NOT be written into a statement;
+- any dialect other than `postgres` and `mysql`;
+- a mask character that is not a single character, is a quote, or has no safe literal;
+- a show count that is not an integer;
+- a masked column that a row filter compares. The filter MUST see the raw value, as it does
+  in §4, where filtering precedes masking.
+
+**Fail closed.** The query is refused, never run unshielded, with a reason starting
+`query cannot be shielded: `, when:
+
+- a table it names has no column list, or matches two equally specific keys;
+- a column contains the dialect's quote character;
+- its tables cannot be located identically under the ANSI, MySQL and PostgreSQL lexical
+  rules -- `/*! ... */`, or a backslash in a literal where MySQL's escape reading moves a
+  table into or out of a comment or literal. (A backslash that moves no table, as in a
+  `WHERE` comparison, is not by itself a refusal.);
+- it uses a construct the locator does not model (CTEs, set operations, subqueries outside
+  `FROM`, `LATERAL`, `TABLESAMPLE`, set-returning functions in `FROM`, more than one
+  statement);
+- the policy leaves no column of a table visible;
+- the dialect is not recognised;
+- the rewritten text, when located again, reads any table at an offset other than the
+  shielded ones.
+
+A malformed column map, a map supplied together with `PostOnly` (which promises the query
+byte for byte), a map supplied together with the opt-out, and neither being supplied at all
+are each a configuration error and MUST raise rather than refuse.
+
+Known consequences:
+
+- A row filter on a hidden column is applied inside the subquery, but the post pass then
+  finds the column absent and drops every row (§7).
+- The length a mask preserves on a non-text column is that of the engine's text form.
+- The TypeScript and .NET SDKs count lengths in UTF-16 code units, as their §6 masks do.
+- A caller that supplies the column map but no dialect gets the ANSI profile, which writes
+  no mask in SQL at all: every masked column then passes through and appears in
+  `postMaskedColumns`. The projection and the row filters are still applied, and the post
+  pass still masks, but the shield's strongest property is off. An implementation MUST
+  report those columns so this is visible; naming the dialect avoids it.
+
+Conformance: `fixtures/enforcement/sql-shield.json` pins the exact shielded text in all
+three SDKs. `fixtures/enforcement/sql-shield-oracle.json` (87 cases), together with the 69 queries in
+`sql-leak-oracle.json`, is run against live PostgreSQL and MySQL **with the pre-check
+bypassed**. The raw rows MUST hold no hidden value, no masked value in clear, and no row the
+filter excludes.
 
 ### Single records
 
@@ -941,6 +1056,27 @@ so integrators can compensate and so nobody mistakes them for guarantees.
   strictly subtractive by design, so a manipulated or malfunctioning judge cannot
   widen access — but neither can it be relied on to catch a given case. Treat it as a
   detection layer over the deterministic three, never as one of them.
+- **The SQL pre-execution check is a refusal list.** It refuses the constructs it
+  models: whole-row references, unlisted functions, masked columns outside a plain
+  select-list entry, positions behind a star, column alias lists, and so on. A construct
+  it does not model is not refused. Each bypass reported so far was such a construct. The
+  column shield (§4, "The column shield") removes this dependency: given each table's
+  columns, the database only ever sees subqueries that hold what the policy allows. The
+  shield has limits of its own:
+  - masks with no exact SQL form (`hash`, other dialects, a filtered column) are still
+    enforced only by the pre-check and the post pass;
+  - a row filter on a hidden column yields no rows;
+  - a column missing from the supplied map is not selected.
+
+  One construct remains unmodelled on the opt-out path even now: a function a deployment
+  defines over a table's composite type, reached in attribute notation (`p.my_row_func`).
+  The built-in row-returning names are refused by name (§4, "whole-row reference"), a
+  deployment's own cannot be. Under the shield the row holds only visible columns, so such
+  a function has nothing hidden to return.
+
+  Supplying the column map is the default and omitting it must be stated explicitly, so
+  an integrator cannot reach the refusal-list-only guarantee by omission -- but an
+  integrator that opts out still has it.
 - **HMAC signing only.** Every verifier holds a key that can also sign, so a
   compromised verifier can mint contexts. `ed25519` is in the schema's algorithm
   enum and unimplemented in all three SDKs; selecting it fails loudly rather than

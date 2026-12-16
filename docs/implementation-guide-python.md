@@ -385,6 +385,67 @@ There is no rewrite-only mode. Masking has no SQL form, and `contains` / `starts
 and rows the policy excludes. See
 [`examples/python/enforcement_mode_example.py`](../examples/python/enforcement_mode_example.py).
 
+### Shielding every table a query reads
+
+The pre-execution check refuses SQL constructs it recognises as unsafe. SQL has more
+constructs than any check can list. If you can supply each table's columns, pass them as
+`table_columns`. Every table the query reads is then replaced by a subquery that holds only
+what the policy allows:
+
+- hidden and non-allowed columns are dropped;
+- masks are applied in SQL;
+- row filters are applied to the table's own rows.
+
+Nothing the query does with a table's name can reach a column the policy withholds:
+
+```python
+cursor.execute(
+    "SELECT table_name, column_name FROM information_schema.columns"
+    " WHERE table_schema = 'public' ORDER BY ordinal_position"
+)
+table_columns: dict[str, list[str]] = {}
+for table, column in cursor.fetchall():
+    table_columns.setdefault(table, []).append(column)
+
+rows = wrapper.execute_sql_with_enforcement(
+    context, sql, execute,
+    dialect=SqlDialect.postgres,
+    table_columns=table_columns,
+)
+```
+
+`prep.shielded` is true when the query was shielded. A table missing from the map refuses the
+query rather than running it unshielded. A malformed map, or one combined with
+`post_only`, raises ValueError.
+
+The shield is in addition to the other checks. The pre-execution check still runs, and
+**the post pass is still mandatory**. Some masks are not written in SQL: `hash` (its salt
+never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
+a column a row filter compares. Those columns pass through and are listed in
+`prep.post_masked_columns` for the post pass to mask. 
+**It is the default.** Calling `prepare_sql_query` without a column map raises unless you also pass
+`allow_unshielded=True`, which states at the call site that the pre-execution check and the
+post-execution pass are the only protection. Passing both raises. `post_only`/`PostOnly`
+cannot shield -- it promises the query byte for byte -- so it needs the opt-out too, since
+it is exposed to the same leak class the shield closes. The error is raised rather than
+returned as a denial because it is a configuration mistake, not an unsafe query, and it is
+raised before any check runs.
+
+Before relying on it:
+
+- **A row filter on a hidden column returns zero rows.** The filter runs inside the subquery,
+  then the post pass finds the column absent and drops every row (fail-closed).
+- **Keep the column map current.** A column added after you read the schema is not
+  selected, and a dropped column fails the query at the database. Reload the map when the
+  schema changes.
+- **Mask lengths follow the engine's text form** for non-text columns.
+- **The locator refuses what it does not model**, rather than running it unshielded: CTEs,
+  set operations, subqueries outside `FROM`, `LATERAL`, `TABLESAMPLE`, set-returning
+  functions in `FROM`, and several statements.
+
+See the
+[canonical spec](canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
 ## Step 4: Use the Secure Tool Factory
 
 The SDK ships the factory: `SecureToolFactory` in `tolap_mcp`. It is the composition

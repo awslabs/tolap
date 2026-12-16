@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Mapping
 from typing import Any, Callable
 
 from tolap_core.context import validate_context, validate_expiry
@@ -550,6 +551,8 @@ class SecureMcpToolWrapper:
         object_name: str | None = None,
         dialect: SqlDialect | str | None = None,
         mode: SqlEnforcementMode | str | None = None,
+        table_columns: Mapping[str, Iterable[str]] | None = None,
+        allow_unshielded: bool = False,
     ) -> Any:
         """Run a SQL query under a policy, enforcing before and after execution.
 
@@ -578,6 +581,12 @@ class SecureMcpToolWrapper:
         **Both modes return the same rows.** The post-execution pipeline runs in both and
         is the enforcement boundary; rewriting only reduces what the database produces.
 
+        ``table_columns`` maps each table the query may read to its columns and turns on
+        the shield: every table is replaced by a subquery holding only the policy's
+        visible columns, masked and row-filtered in SQL (see
+        :func:`tolap_core.sql_rewriter.prepare_sql_query`). Recommended wherever the
+        column lists are known.
+
         Raises ``PermissionError`` if the query is denied -- which happens in either mode,
         since ``canQuery``, ``allowedObjects`` and the refusal of a query naming a hidden
         field are checked before the mode is consulted.
@@ -600,6 +609,8 @@ class SecureMcpToolWrapper:
             object_name=object_name,
             dialect=dialect,
             mode=mode,
+            table_columns=table_columns,
+            allow_unshielded=allow_unshielded,
         )
         if not prep.allowed:
             raise PermissionError(f"Access denied: {prep.denial_reason}")

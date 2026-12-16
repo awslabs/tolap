@@ -60,7 +60,9 @@ def _leaks(output: object, secrets: set[str]) -> list[str]:
 def _assert_no_leak(case: dict, dialect: SqlDialect, execute, secrets: set[str]) -> None:
     ran = False
     for mode in MODES:
-        prep = prepare_sql_query(case["query"], POLICY, dialect=dialect, mode=mode)
+        prep = prepare_sql_query(
+            case["query"], POLICY, dialect=dialect, mode=mode, allow_unshielded=True
+        )
         if not prep.allowed:
             assert not case.get("mustRun"), f"control {case['name']} refused: {prep.denial_reason}"
             continue

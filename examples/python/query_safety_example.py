@@ -198,7 +198,9 @@ def run_query(context: SecurityContext, sql: str) -> tuple[str | None, bool]:
         return [dict(row) for row in JOIN_ROWS]
 
     try:
-        wrapper().execute_sql_with_enforcement(context, sql, source)
+        # This example demonstrates the pre-execution checks and modes, so it runs
+        # unshielded; see the shield section of docs/implementation-guide-python.md.
+        wrapper().execute_sql_with_enforcement(context, sql, source, allow_unshielded=True)
     except PermissionError as denied:
         return str(denied).removeprefix("Access denied: "), bool(reached)
     return None, bool(reached)

@@ -54,6 +54,15 @@ public static class SqlQueryReferences
     /// <summary>The construct named when a query calls a function the check does not allow.</summary>
     public const string FunctionConstruct = "function not on the allowed list";
 
+    // Functions that take a whole row and return its contents. PostgreSQL treats "t.f" and
+    // "f(t)" as the same call, so a qualified reference whose leaf names one of these is a
+    // whole-row reference written in attribute notation. The column, if the table really
+    // has one of that name, wins the lookup -- but the check cannot know the table's
+    // columns, so it refuses the reference either way.
+    private static readonly IReadOnlySet<string> RowFunctions = Words(
+        "ANY_VALUE ARBITRARY ARRAY_AGG HSTORE JSON_AGG JSONB_AGG ROW_TO_JSON TO_JSON " +
+        "TO_JSONB");
+
     /// <summary>The construct named for <c>ORDER BY 4</c> or <c>GROUP BY 4</c> over <c>SELECT *</c>.</summary>
     public const string PositionConstruct = "column position behind a star";
 
@@ -350,12 +359,18 @@ public static class SqlQueryReferences
 
     private enum TokKind { Word, QIdent, String, Number, Param, Punct }
 
-    private sealed class Tok(TokKind kind, string text)
+    private sealed class Tok(TokKind kind, string text, int pos = -1, int end = -1)
     {
         public TokKind Kind { get; } = kind;
 
         // The word, the unquoted identifier, or the punctuation character.
         public string Text { get; } = text;
+
+        // Source offsets [Pos, End). Not part of TokensKey: two lexings are the same when
+        // their tokens are, wherever those tokens sit.
+        public int Pos { get; } = pos;
+
+        public int End { get; } = end;
 
         public string Fold => AsciiLower(Text);
 
@@ -502,10 +517,16 @@ public static class SqlQueryReferences
     // are compared part by part, ASCII case-insensitively, from the right. A name with
     // fewer parts matches one qualified further (patients and public.patients); names
     // whose shared parts differ do not (db1.patients and db2.patients).
-    private static bool SameObject(string objectName, string[] path)
+    /// <summary>
+    /// Whether a supplied object name and a table's name can name the same object: compared
+    /// part by part, ASCII case-insensitively, from the right.
+    /// </summary>
+    public static bool SameObject(string objectName, IReadOnlyList<string> path)
     {
+        ArgumentNullException.ThrowIfNull(objectName);
+        ArgumentNullException.ThrowIfNull(path);
         var given = objectName.Split('.').Select(AsciiLower).ToArray();
-        var k = Math.Min(given.Length, path.Length);
+        var k = Math.Min(given.Length, path.Count);
         if (k == 0)
         {
             return false;
@@ -618,7 +639,7 @@ public static class SqlQueryReferences
                 else
                 {
                     var end = SkipQuoted(sql, i, '"', false);
-                    toks.Add(new Tok(TokKind.QIdent, Identifier(Unquote(Body(sql, i, end), '"'))));
+                    toks.Add(new Tok(TokKind.QIdent, Identifier(Unquote(Body(sql, i, end), '"')), i, end));
                     i = end;
                 }
                 continue;
@@ -626,14 +647,14 @@ public static class SqlQueryReferences
             if (ch == '`')
             {
                 var end = SkipQuoted(sql, i, '`', false);
-                toks.Add(new Tok(TokKind.QIdent, Identifier(Unquote(Body(sql, i, end), '`'))));
+                toks.Add(new Tok(TokKind.QIdent, Identifier(Unquote(Body(sql, i, end), '`')), i, end));
                 i = end;
                 continue;
             }
             if (ch == '[' && mode == Mode.Ansi)
             {
                 var end = SkipQuoted(sql, i, ']', false);
-                toks.Add(new Tok(TokKind.QIdent, Identifier(Unquote(Body(sql, i, end), ']'))));
+                toks.Add(new Tok(TokKind.QIdent, Identifier(Unquote(Body(sql, i, end), ']')), i, end));
                 i = end;
                 continue;
             }
@@ -699,7 +720,7 @@ public static class SqlQueryReferences
                     }
                     j++;
                 }
-                toks.Add(new Tok(TokKind.Word, Identifier(sql[i..j])));
+                toks.Add(new Tok(TokKind.Word, Identifier(sql[i..j]), i, j));
                 i = j;
                 continue;
             }
@@ -709,7 +730,7 @@ public static class SqlQueryReferences
                 i++;
                 continue;
             }
-            toks.Add(new Tok(TokKind.Punct, ch.ToString()));
+            toks.Add(new Tok(TokKind.Punct, ch.ToString(), i, i + 1));
             i++;
         }
         return toks;
@@ -815,6 +836,70 @@ public static class SqlQueryReferences
     // A table or derived table in a FROM clause. Table is the base table's name, or null
     // when it cannot be resolved; Names are the ASCII-folded names a column qualifier
     // may use for it; Path is a base table's ASCII-folded name, part by part.
+    /// <summary>
+    /// Where a base table is named in a query's FROM clause, by source offset.
+    /// </summary>
+    /// <param name="Start">Offset of the table's name (every part of a qualified name).</param>
+    /// <param name="End">Offset just past the name, before any alias.</param>
+    /// <param name="Path">The name ASCII-folded part by part, as <see cref="SameObject"/> takes it.</param>
+    /// <param name="Leaf">The source text of the name's last part, quotes included.</param>
+    /// <param name="Aliased">Whether an alias follows the name.</param>
+    public sealed record TableSpan(int Start, int End, IReadOnlyList<string> Path, string Leaf, bool Aliased)
+    {
+        /// <inheritdoc />
+        public bool Equals(TableSpan? other) =>
+            other is not null && Start == other.Start && End == other.End
+            && Path.SequenceEqual(other.Path, StringComparer.Ordinal)
+            && string.Equals(Leaf, other.Leaf, StringComparison.Ordinal) && Aliased == other.Aliased;
+
+        /// <inheritdoc />
+        public override int GetHashCode() => HashCode.Combine(Start, End, Leaf, Aliased);
+    }
+
+    /// <summary>
+    /// Every base table a query names, located by source offset.
+    /// </summary>
+    /// <remarks>
+    /// The query is parsed as <see cref="Validate"/> parses it -- under every engine's lexical
+    /// conventions, refusing every construct that check refuses except the ones that read no
+    /// table -- but no policy is applied. The tables must come out the same under every
+    /// convention: a table that one engine reads and another skips as a comment is a table
+    /// whose rewrite could not be trusted, so the query is refused.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The query cannot be parsed or its tables differ between conventions; the message
+    /// starts with <see cref="UnsupportedReasonPrefix"/>.
+    /// </exception>
+    public static IReadOnlyList<TableSpan> FindBaseTables(string sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        List<TableSpan>? found = null;
+        foreach (var mode in Modes)
+        {
+            Analysis analysis;
+            try
+            {
+                analysis = new Analysis(Lex(sql, mode), null, null, sql);
+                analysis.Run();
+            }
+            catch (UnsupportedException unsupported)
+            {
+                throw new ArgumentException(UnsupportedReasonPrefix + unsupported.Construct, nameof(sql));
+            }
+            var tables = analysis.Tables.OrderBy(kv => kv.Value.Start).Select(kv => kv.Value).ToList();
+            if (found is null)
+            {
+                found = tables;
+            }
+            else if (!found.SequenceEqual(tables))
+            {
+                throw new ArgumentException(
+                    UnsupportedReasonPrefix + "tables that differ between engines", nameof(sql));
+            }
+        }
+        return found ?? [];
+    }
+
     private sealed class Ref(string? table, HashSet<string> names, bool derived, string[]? path = null)
     {
         public string? Table { get; } = table;
@@ -854,8 +939,16 @@ public static class SqlQueryReferences
     private sealed class Analysis
     {
         private readonly List<Tok> _toks;
-        private readonly EffectivePolicy _policy;
+        private readonly EffectivePolicy? _policy;
         private readonly string? _objectName;
+        private readonly string _sql;
+        // Without a policy the analysis is structural: it checks no table access or field
+        // rule, and it accepts the constructs refused only because of what they return --
+        // whole-row references, column positions behind a star, column alias lists on a
+        // derived table -- since none of them reads a table. Everything that could hide a
+        // table (a function, a subquery outside FROM, a CTE) is refused as before. It is how
+        // the base tables of a query are located (FindBaseTables).
+        private readonly bool _structural;
         private readonly string[] _hidden;
         private readonly string[]? _allowed;
         private readonly string[] _masked;
@@ -865,12 +958,18 @@ public static class SqlQueryReferences
         private bool _plain;
         private readonly Dictionary<int, int> _match;
 
-        public Analysis(List<Tok> toks, EffectivePolicy policy, string? objectName)
+        // Every base table named in a FROM clause, keyed by its first token so the re-parse
+        // of a derived table's FROM (see SingleBaseTable) records it once.
+        public Dictionary<int, TableSpan> Tables { get; } = [];
+
+        public Analysis(List<Tok> toks, EffectivePolicy? policy, string? objectName, string sql = "")
         {
             _toks = toks;
             _policy = policy;
             _objectName = objectName;
-            var rules = policy.ObjectRules?.FieldRules;
+            _sql = sql;
+            _structural = policy is null;
+            var rules = policy?.ObjectRules?.FieldRules;
             _hidden = rules?.HiddenFields ?? [];
             _allowed = rules?.AllowedFields;
             _masked = rules?.MaskedFields?.Select(m => m.Field).ToArray() ?? [];
@@ -985,7 +1084,7 @@ public static class SqlQueryReferences
                 }
                 // A query with no FROM still has its select list and clauses checked below:
                 // SELECT pg_read_file('...') reads no table but is not harmless.
-                if (scope.Refs.Count > 0)
+                if (scope.Refs.Count > 0 && _policy is not null)
                 {
                     var only = scope.Refs[0];
                     var onlyAccess = EnforcementEngine.ValidateAccess(only.Table ?? "", _policy);
@@ -1004,7 +1103,7 @@ public static class SqlQueryReferences
 
             foreach (var r in scope.Refs)
             {
-                if (!r.Derived && r.Table is not null)
+                if (!r.Derived && r.Table is not null && _policy is not null)
                 {
                     var access = EnforcementEngine.ValidateAccess(r.Table, _policy);
                     if (!access.Allowed)
@@ -1087,7 +1186,7 @@ public static class SqlQueryReferences
                 {
                     k -= 1;
                 }
-                if (k - a == 1 && _toks[a].Kind == TokKind.Number)
+                if (k - a == 1 && _toks[a].Kind == TokKind.Number && !_structural)
                 {
                     throw new UnsupportedException(PositionConstruct);
                 }
@@ -1343,7 +1442,23 @@ public static class SqlQueryReferences
                     // A column alias list renames the derived table's outputs, so a hidden or
                     // masked column comes back under a key the post-execution pipeline does
                     // not know: (SELECT * FROM patients) d(a, b, c, x) returns ssn as x.
-                    throw new UnsupportedException(ColumnAliasConstruct);
+                    if (!(_structural && alias is not null))
+                    {
+                        throw new UnsupportedException(ColumnAliasConstruct);
+                    }
+                    // A structural analysis only locates tables, and a list of names reads
+                    // none: it is skipped, holding names and commas only.
+                    var closeList = _match[i];
+                    var wellFormed = closeList > i + 1 && _toks[closeList - 1].IsIdent;
+                    for (var k = i + 1; k < closeList && wellFormed; k++)
+                    {
+                        wellFormed = (k - i) % 2 == 1 ? _toks[k].IsIdent : _toks[k].IsPunct(',');
+                    }
+                    if (!wellFormed)
+                    {
+                        throw new UnsupportedException(ColumnAliasConstruct);
+                    }
+                    i = closeList + 1;
                 }
                 var table = SingleBaseTable(start + 1, close);
                 var derivedNames = alias is null
@@ -1368,6 +1483,7 @@ public static class SqlQueryReferences
             {
                 throw new UnsupportedException("table-valued function");
             }
+            var nameEnd = parts[^1].End;
             (alias, i) = ParseAlias(i, end);
             if (i < end && _toks[i].IsPunct('('))
             {
@@ -1397,6 +1513,10 @@ public static class SqlQueryReferences
                 .Select(AsciiLower)
                 .ToArray();
             clause.Scope.Add(new Ref(leaf, names, false, path));
+            if (_structural)
+            {
+                Tables.TryAdd(start, new TableSpan(tok.Pos, nameEnd, path, _sql[parts[^1].Pos..nameEnd], alias is not null));
+            }
             return i;
         }
 
@@ -1622,20 +1742,48 @@ public static class SqlQueryReferences
                     // (see CheckSelectList). Anywhere else -- ROW(t.*), f(t.*),
                     // (t.*)::text -- it is the row as one composite value, whose fields
                     // the post-execution pipeline cannot see into.
-                    throw new UnsupportedException(WholeRowConstruct);
+                    if (!_structural)
+                    {
+                        throw new UnsupportedException(WholeRowConstruct);
+                    }
+                    i = j + 1;
+                    continue;
                 }
                 if (scope.ByName.ContainsKey(string.Join(".", parts.Select(p => p.Fold))))
                 {
-                    throw new UnsupportedException(WholeRowConstruct); // schema.table used as a value
+                    if (!_structural)
+                    {
+                        throw new UnsupportedException(WholeRowConstruct); // schema.table used as a value
+                    }
+                    ends.Add(j);
+                    i = j + 1;
+                    continue;
                 }
                 var qualifier = string.Join(".", parts.Take(parts.Count - 1).Select(p => p.Fold));
                 if (!scope.ByName.TryGetValue(qualifier, out var r))
                 {
                     throw new UnsupportedException("unresolved qualifier");
                 }
+                CheckAttribute(lastPart);
                 CheckColumn(r, lastPart.Text);
                 ends.Add(j);
                 i = j + 1;
+            }
+        }
+
+        // Refuse "t.row_to_json" and the like: a whole-row call in attribute notation. A
+        // quoted leaf is not folded by the engine, so it must match a listed name exactly;
+        // an unquoted one is ASCII case-insensitive.
+        private void CheckAttribute(Tok leaf)
+        {
+            if (_structural)
+            {
+                return;
+            }
+            var name = leaf.Kind == TokKind.Word ? leaf.Upper : AsciiUpper(leaf.Text);
+            if (RowFunctions.Contains(name) && (leaf.Kind == TokKind.Word || leaf.Text == AsciiLower(leaf.Text)))
+            {
+                throw new UnsupportedException(WholeRowConstruct);
             }
         }
 
@@ -1818,7 +1966,12 @@ public static class SqlQueryReferences
                 // A table's name or alias used as a value is PostgreSQL's whole-row
                 // reference: p, p::text, row_to_json(p). The row comes back as one value
                 // under one key, so hidden and masked fields inside it would be returned.
-                throw new UnsupportedException(WholeRowConstruct);
+                if (!_structural)
+                {
+                    throw new UnsupportedException(WholeRowConstruct);
+                }
+                ends.Add(i);
+                return i + 1;
             }
             CheckBare(tok.Text, scope);
             if (!(tok.Kind == TokKind.Word && PrefixOperators.Contains(tok.Upper)))

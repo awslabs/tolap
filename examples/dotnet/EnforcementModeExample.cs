@@ -125,7 +125,9 @@ public static class EnforcementModeExample
         var context = BuildContext();
         var args = new PreExecuteArgs("pg-query");
 
-        var prep = wrapper.PrepareSqlQuery(context, args, Query, dialect: SqlDialect.Postgres, mode: mode);
+        // This example demonstrates the pre-execution checks and modes, so it runs
+        // unshielded; see the shield section of docs/implementation-guide-dotnet.md.
+        var prep = wrapper.PrepareSqlQuery(context, args, Query, dialect: SqlDialect.Postgres, mode: mode, allowUnshielded: true);
         if (!prep.Allowed)
             throw new UnauthorizedAccessException($"Access denied: {prep.DenialReason}");
 

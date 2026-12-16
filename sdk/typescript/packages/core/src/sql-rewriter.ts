@@ -61,6 +61,14 @@ import type {
 import { FilterOperator } from "./types.js";
 import { fieldNameMatches, validateAccess } from "./enforcement.js";
 import { validateQueryReferences } from "./sql-references.js";
+import {
+  normalizeTableColumns,
+  resolveTableColumns,
+  SHIELD_REASON_PREFIX,
+  shieldQuery,
+  type ShieldResult,
+  type TableColumns,
+} from "./sql-shield.js";
 
 // ---------------------------------------------------------------------------
 // Public surface
@@ -676,6 +684,39 @@ export class SqlQueryRewriter {
       rewritten: query !== originalQuery,
       unpushableFilters: this.unpushableFilters(policy, dialect),
     };
+  }
+
+  /**
+   * Shield a query that passed every pre-execution check, then clamp its limit.
+   *
+   * The select-list and `WHERE` rewrites of {@link rewriteQuery} are not applied: the
+   * subqueries already hold only visible columns and already apply the row filters, to
+   * each table's own rows. An unrecognized dialect refuses the query rather than running
+   * it unshielded. `tableColumns` must come from `normalizeTableColumns`.
+   */
+  shieldQuery(
+    query: string,
+    policy: EffectivePolicy,
+    tableColumns: Map<string, string[]>,
+    dialect?: SqlDialect | string,
+  ): ShieldResult {
+    const profile = this.profileFor(dialect);
+    if (profile === undefined) {
+      return {
+        denialReason: SHIELD_REASON_PREFIX + "the dialect is not recognized",
+        unpushableFilters: [],
+        postMaskedColumns: [],
+      };
+    }
+    const result = shieldQuery(query.trim(), policy, tableColumns, {
+      dialect: profile.dialect,
+      quoteChars: quoteChars(profile),
+      quote: (identifier) => quoteIdentifier(identifier, profile),
+      condition: (filter) => this.buildCondition(filter, profile),
+      stringLiteral: (value) => this.formatStringLiteral(value),
+    });
+    if (result.query === undefined) return result;
+    return { ...result, query: this.clampLimit(result.query, policy, profile) };
   }
 
   /**
@@ -1632,6 +1673,17 @@ export interface SqlQueryPreparation {
    * never saw them.
    */
   unpushableFilters: RowFilter[];
+  /**
+   * Whether every table the query reads was replaced by a shielding subquery (see
+   * `sql-shield.ts`). True only when `tableColumns` was supplied.
+   */
+  shielded: boolean;
+  /**
+   * The masked columns (`table.column`) a shielding subquery passes through unmasked
+   * because the mask has no SQL form there. The pre-execution check keeps each to a plain
+   * select-list column and the post-execution pipeline masks it.
+   */
+  postMaskedColumns: string[];
 }
 
 /** Whether every row filter in the policy reached the database. */
@@ -1665,6 +1717,17 @@ export function fullyPushedDown(prep: SqlQueryPreparation): boolean {
  *
  * Steps 1 to 3 run in **both** modes; only step 4 is skipped by
  * {@link SqlEnforcementMode.PostOnly}. Declining to rewrite never relaxes a denial.
+ *
+ * `tableColumns` maps each table the query may read to its columns, exactly as the
+ * database names them (`information_schema.columns` lists them). Supplying it turns on
+ * the **shield** (`sql-shield.ts`): every table the query reads is replaced by a subquery
+ * holding only the policy's visible columns, masks applied and row filters pushed inside,
+ * so no construct in the query can return a hidden column or an unmasked one. It is the
+ * strongest setting and the recommended one. A query naming a table the map does not
+ * list is refused, as is any query the shield cannot be built for; shielding is never
+ * silently skipped. It requires {@link SqlEnforcementMode.RewriteAndPost} and a recognized
+ * dialect, and throws for `PostOnly` (which promises the query untouched) or a malformed
+ * map.
  */
 export function prepareSqlQuery(
   query: string,
@@ -1674,11 +1737,19 @@ export function prepareSqlQuery(
     dialect?: SqlDialect | string;
     mode?: SqlEnforcementMode | string;
     rewriter?: SqlQueryRewriter;
+    tableColumns?: TableColumns;
+    allowUnshielded?: boolean;
   } = {},
 ): SqlQueryPreparation {
   // Resolved first so an unrecognized mode throws before any work, rather than
   // rewriting a query the caller asked not to be touched.
   const mode = resolveEnforcementMode(options.mode);
+  // Before any check: an unshielded query is a decision the caller states, never one it
+  // reaches by leaving an option out.
+  const columns = resolveTableColumns(options.tableColumns, {
+    postOnly: mode === SqlEnforcementMode.PostOnly,
+    allowUnshielded: options.allowUnshielded === true,
+  });
   const rewriter = options.rewriter ?? new SqlQueryRewriter();
   const denied = (reason: string): SqlQueryPreparation => ({
     allowed: false,
@@ -1686,6 +1757,8 @@ export function prepareSqlQuery(
     denialReason: reason,
     rewritten: false,
     unpushableFilters: [],
+    shielded: false,
+    postMaskedColumns: [],
   });
 
   if (query === undefined || query === null || query.trim() === "") {
@@ -1717,6 +1790,25 @@ export function prepareSqlQuery(
       query,
       rewritten: false,
       unpushableFilters: [...(policy.objectRules?.rowFilters ?? [])],
+      shielded: false,
+      postMaskedColumns: [],
+    };
+  }
+
+  if (columns !== undefined) {
+    // Deliberately not `rewriter.shieldQuery`: a caller-supplied rewriter may override a
+    // public method, and the shield is enforcement, so it always runs this SDK's own
+    // implementation. (The .NET wrapper does the same, for the same reason.) A custom
+    // rewriter still governs the unshielded path below, which is an optimization.
+    const shielded = new SqlQueryRewriter().shieldQuery(query, policy, columns, options.dialect);
+    if (shielded.query === undefined) return denied(shielded.denialReason ?? "access denied");
+    return {
+      allowed: true,
+      query: shielded.query,
+      rewritten: true,
+      unpushableFilters: shielded.unpushableFilters,
+      shielded: true,
+      postMaskedColumns: shielded.postMaskedColumns,
     };
   }
 
@@ -1726,6 +1818,8 @@ export function prepareSqlQuery(
     query: result.query,
     rewritten: result.rewritten,
     unpushableFilters: result.unpushableFilters,
+    shielded: false,
+    postMaskedColumns: [],
   };
 }
 

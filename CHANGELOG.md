@@ -4,15 +4,74 @@ All notable changes to TOLAP are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.2.2 — 2026-12-16
+
+A security release for the SQL pre-execution check, and the column shield that closes the
+class of bypasses behind it. Upgrade every wrapper that runs SQL.
+
+Note on versioning: this release contains a breaking API change (the column map is now
+required, see Changed below). Strict Semantic Versioning would place that in 2.0.0. It ships
+here as a patch so that the security fixes reach existing 1.2.x installs through a range
+their manifests already accept; the break is a required argument with a one-word opt-out,
+and it fails loudly at the call site rather than silently changing behaviour.
+
+The schema stays at **v1.0**. No policy changes are needed.
 
 ### Security
+- The SQL pre-check refuses a whole-row reference written in PostgreSQL's attribute
+  notation (`whole-row reference`). PostgreSQL reads `p.row_to_json` as `row_to_json(p)`,
+  so `SELECT p.row_to_json FROM patients p` returned every column of the row -- including
+  `hiddenFields` and `maskedFields` -- as one JSON value under one key, which the
+  post-execution pipeline cannot read into. The function-call spelling was already refused;
+  the attribute spelling was not. Present in 1.2.1 and earlier. Applies to all three SDKs.
+  The refused leaf names are `any_value`, `arbitrary`, `array_agg`, `hstore`, `json_agg`,
+  `jsonb_agg`, `row_to_json`, `to_json` and `to_jsonb`; a reference to a column of one of
+  those names is refused too, since the check cannot know a table's columns. A function a
+  deployment defines over the table's composite type is not modelled -- the column shield
+  covers it, because the shielded row holds only visible columns.
 - The SQL pre-check refuses a column alias list on a derived table
   (`column alias list on a derived table`). `(SELECT * FROM patients) d(a, b, c, x)` renamed
   the derived table's columns, so a hidden column (`ssn` returned as `x`) or a masked one
   (`(SELECT email FROM patients) AS d(contact)`) came back under a key the post-execution
   pipeline did not recognise, in clear text. Present in 1.2.1 and earlier. Applies to all
   three SDKs. A column alias list on a base table was already refused.
+- A column shield closes the class of SQL pre-check bypasses rather than one construct at a
+  time. Pass each table's columns (`table_columns` / `tableColumns`, for example from
+  `information_schema.columns`) to `prepare_sql_query`, `execute_sql_with_enforcement` or
+  the .NET wrappers' `PrepareSqlQuery`. Every table the query reads is then replaced by a
+  subquery holding only the policy's visible columns, with masks applied in SQL and row
+  filters applied inside it. Whole-row references, aliases and column alias lists then
+  reach only shielded columns. A table missing from the map is refused, not run
+  unshielded. The pre-check and the post-execution pass still run. Verified against live
+  PostgreSQL and MySQL with the pre-check bypassed, on the 87 shield attack queries plus
+  the 69 leak-oracle queries. See
+  [the spec](docs/canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
+### Changed
+- **Breaking:** the column map is now required. `prepare_sql_query`,
+  `execute_sql_with_enforcement`, `prepareSqlQuery`, `executeSqlWithEnforcement`,
+  `PrepareSqlQuery`, `PrepareSqlQueryAsync` and `ExecuteSqlWithEnforcementAsync` raise
+  unless given either `table_columns`/`tableColumns` or an explicit
+  `allow_unshielded`/`allowUnshielded`. Shielding is therefore the default, and an
+  unshielded query is a decision stated at the call site rather than one reached by
+  leaving an argument out. Supplying both raises. `post_only`/`PostOnly` cannot shield, so
+  it requires the opt-out too -- it is exposed to the same leak class the shield closes.
+  The error is raised, not returned as a denial, because it is a configuration mistake
+  rather than an unsafe query, and it is raised before any check runs so the requirement
+  is not discovered only on the queries that happen to be denied.
+- The TypeScript `SecureContextToolWrapper` takes the shield settings as a trailing options
+  object (`{ tableColumns, allowUnshielded }`) rather than two positional arguments,
+  matching `prepareSqlQuery` in `@aws/tolap-core`.
+
+### Added
+- `SqlQueryPreparation.shielded` / `Shielded` and `post_masked_columns` /
+  `postMaskedColumns` / `PostMaskedColumns`, and `find_base_tables` / `findBaseTables` /
+  `SqlQueryReferences.FindBaseTables`, which locates every base table a query reads.
+- `fixtures/enforcement/sql-shield.json` (77 cases, shared by all three SDKs),
+  `fixtures/enforcement/sql-shield-oracle.json` (87 live-database attack queries) and
+  `fixtures/enforcement/sql-shield-oracle-expected.json`, which pins the shielded SQL for
+  all 146 case/dialect pairs so every SDK is asserted to emit the text the live runs
+  verified, byte for byte.
 
 ## 1.2.1 — 2026-12-07
 

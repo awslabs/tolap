@@ -537,6 +537,9 @@ describe("only executeWithEnforcement honours a marker", () => {
       { toolName: "sql-query" },
       "SELECT id, region, email FROM patients",
       () => EnforcedResult.forContext(once, context) as unknown as Row[],
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(out).toEqual(applyResultPipeline(once, context.effectivePolicy));
@@ -552,6 +555,9 @@ describe("only executeWithEnforcement honours a marker", () => {
       { toolName: "sql-query" },
       "SELECT id, region, email FROM patients",
       () => EnforcedResult.forContext(leaky, context) as unknown as Row[],
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
 
     expect(out).toEqual([]);

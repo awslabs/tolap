@@ -55,6 +55,20 @@ WHOLE_ROW_CONSTRUCT = "whole-row reference"
 FUNCTION_CONSTRUCT = "function not on the allowed list"
 """The construct named when a query calls a function the check does not allow."""
 
+_ROW_FUNCTIONS = frozenset(
+    (
+        "ANY_VALUE ARBITRARY ARRAY_AGG HSTORE JSON_AGG JSONB_AGG ROW_TO_JSON TO_JSON "
+        "TO_JSONB"
+    ).split()
+)
+"""Functions that take a whole row and return its contents.
+
+PostgreSQL treats ``t.f`` and ``f(t)`` as the same call, so a qualified reference whose
+leaf names one of these is a whole-row reference written in attribute notation. The
+column, if the table really has one of that name, wins the lookup -- but the check
+cannot know the table's columns, so it refuses the reference either way.
+"""
+
 POSITION_CONSTRUCT = "column position behind a star"
 
 MASKED_CONSTRUCT = "masked field outside a plain column"
@@ -310,6 +324,10 @@ class _Unsupported(Exception):
 class _Tok:
     kind: str  # word, qident, string, number, param, punct
     text: str  # the word, the unquoted identifier, or the punctuation character
+    # Source offsets [pos, end). Not compared: two lexings are the same when their
+    # tokens are, wherever those tokens sit.
+    pos: int = field(default=-1, compare=False)
+    end: int = field(default=-1, compare=False)
 
     @property
     def fold(self) -> str:
@@ -424,17 +442,17 @@ def _lex(sql: str, mode: str) -> list[_Tok]:
                 toks.append(_Tok("string", ""))
             else:
                 end = _skip_quoted(sql, i, '"', backslash=False)
-                toks.append(_Tok("qident", _identifier(_unquote(sql[i + 1 : end - 1], '"'))))
+                toks.append(_Tok("qident", _identifier(_unquote(sql[i + 1 : end - 1], '"')), i, end))
                 i = end
             continue
         if ch == "`":
             end = _skip_quoted(sql, i, "`", backslash=False)
-            toks.append(_Tok("qident", _identifier(_unquote(sql[i + 1 : end - 1], "`"))))
+            toks.append(_Tok("qident", _identifier(_unquote(sql[i + 1 : end - 1], "`")), i, end))
             i = end
             continue
         if ch == "[" and mode == "ansi":
             end = _skip_quoted(sql, i, "]", backslash=False)
-            toks.append(_Tok("qident", _identifier(_unquote(sql[i + 1 : end - 1], "]"))))
+            toks.append(_Tok("qident", _identifier(_unquote(sql[i + 1 : end - 1], "]")), i, end))
             i = end
             continue
         if ch == "$":
@@ -473,14 +491,14 @@ def _lex(sql: str, mode: str) -> list[_Tok]:
                 if sql[j] in _UNICODE_SPACES:
                     raise _Unsupported("non-ASCII whitespace")
                 j += 1
-            toks.append(_Tok("word", _identifier(sql[i:j])))
+            toks.append(_Tok("word", _identifier(sql[i:j]), i, j))
             i = j
             continue
         if ch == "?":
             toks.append(_Tok("param", "?"))
             i += 1
             continue
-        toks.append(_Tok("punct", ch))
+        toks.append(_Tok("punct", ch, i, i + 1))
         i += 1
     return toks
 
@@ -575,6 +593,23 @@ class _Ref:
     path: tuple[str, ...] = ()  # a base table's ASCII-folded name, part by part
 
 
+@dataclass(frozen=True)
+class TableSpan:
+    """Where a base table is named in a query's FROM clause, by source offset.
+
+    ``start``/``end`` delimit the table's name (every part of a qualified name), not its
+    alias. ``path`` is the name ASCII-folded part by part, as :func:`_same_object` takes
+    it. ``leaf`` is the source text of the name's last part, quotes included, and
+    ``aliased`` says whether an alias follows the name.
+    """
+
+    start: int
+    end: int
+    path: tuple[str, ...]
+    leaf: str
+    aliased: bool
+
+
 @dataclass
 class _Scope:
     refs: list[_Ref] = field(default_factory=list)
@@ -601,15 +636,38 @@ class _From:
 
 class _Analysis:
     def __init__(
-        self, toks: list[_Tok], policy: EffectivePolicy, *, object_name: str | None = None
+        self,
+        toks: list[_Tok],
+        policy: EffectivePolicy | None,
+        *,
+        object_name: str | None = None,
+        sql: str = "",
+        structural: bool = False,
     ) -> None:
         self.toks = toks
         self.policy = policy
         self.object_name = object_name
-        rules = policy.object_rules.field_rules if policy.object_rules else None
+        self.sql = sql
+        # A structural analysis checks no table access or field rule, and it accepts
+        # the constructs refused only because of what they return -- whole-row
+        # references, column positions behind a star, column alias lists on a derived
+        # table -- since none of them reads a table. Everything that could hide a table
+        # (a function, a subquery outside FROM, a CTE) is refused as before. It is how
+        # the base tables of a query are located (find_base_tables).
+        #
+        # It is asked for explicitly, never inferred from a missing policy: inferring it
+        # would turn "the caller passed no policy", which is a bug in the caller, into a
+        # blanket allow from a function whose whole purpose is to deny.
+        self.structural = structural
+        if not structural and policy is None:
+            raise ValueError("a policy is required unless the analysis is structural")
+        rules = policy.object_rules.field_rules if policy and policy.object_rules else None
         self.hidden: list[str] = list(rules.hidden_fields or []) if rules else []
         self.allowed: list[str] | None = rules.allowed_fields if rules else None
         self.masked: list[str] = [m.field for m in (rules.masked_fields or [])] if rules else []
+        # Every base table named in a FROM clause, keyed by its first token so the
+        # re-parse of a derived table's FROM (see _single_base_table) records it once.
+        self.tables: dict[int, TableSpan] = {}
         # True while checking a select-list entry that is a bare column under its own name:
         # the one place a masked column may appear, because there its output key is its
         # name and the post-execution pipeline masks it.
@@ -680,7 +738,7 @@ class _Analysis:
                     raise _Unsupported("subquery")
             # A query with no FROM still has its select list and clauses checked below:
             # SELECT pg_read_file('...') reads no table but is not harmless.
-            if scope.refs:
+            if scope.refs and not self.structural:
                 ref = scope.refs[0]
                 access = validate_access(ref.table or "", self.policy)
                 if not access.allowed:
@@ -693,7 +751,7 @@ class _Analysis:
                     return AccessResult(allowed=False, reason=OBJECT_MISMATCH_REASON)
 
         for ref in scope.refs:
-            if not ref.derived and ref.table is not None:
+            if not ref.derived and ref.table is not None and not self.structural:
                 access = validate_access(ref.table, self.policy)
                 if not access.allowed:
                     return access
@@ -745,7 +803,7 @@ class _Analysis:
             k = b
             while k > a and toks[k - 1].is_word("ASC", "DESC", "FIRST", "LAST", "NULLS"):
                 k -= 1
-            if k - a == 1 and toks[a].kind == "number":
+            if k - a == 1 and toks[a].kind == "number" and not self.structural:
                 raise _Unsupported(POSITION_CONSTRUCT)
 
     def _check_skipped_tail(self, word: str, start: int, end: int) -> None:
@@ -905,7 +963,17 @@ class _Analysis:
                 # A column alias list renames the derived table's outputs, so a hidden or
                 # masked column comes back under a key the post-execution pipeline does not
                 # know: (SELECT * FROM patients) d(a, b, c, x) returns ssn as x.
-                raise _Unsupported(COLUMN_ALIAS_CONSTRUCT)
+                if not (self.structural and alias is not None):
+                    raise _Unsupported(COLUMN_ALIAS_CONSTRUCT)
+                # A structural analysis only locates tables, and a list of names reads
+                # none: it is skipped, holding names and commas only.
+                close_list = self.match[i]
+                if close_list == i + 1 or not all(
+                    toks[k].is_ident if (k - i) % 2 else toks[k].is_punct(",")
+                    for k in range(i + 1, close_list)
+                ) or not toks[close_list - 1].is_ident:
+                    raise _Unsupported(COLUMN_ALIAS_CONSTRUCT)
+                i = close_list + 1
             table = self._single_base_table(start + 1, close)
             clause.scope.add(
                 _Ref(table=table, names={alias.fold} if alias else set(), derived=True)
@@ -922,6 +990,7 @@ class _Analysis:
             i += 2
         if i < end and toks[i].is_punct("("):
             raise _Unsupported("table-valued function")
+        name_end = parts[-1].end
         alias, i = self._parse_alias(i, end)
         if i < end and toks[i].is_punct("("):
             raise _Unsupported("column alias list")
@@ -939,6 +1008,16 @@ class _Analysis:
             for segment in (p.text.split(".") if p.kind == "qident" else [p.text])
         )
         clause.scope.add(_Ref(table=leaf, names=names, path=path))
+        self.tables.setdefault(
+            start,
+            TableSpan(
+                start=tok.pos,
+                end=name_end,
+                path=path,
+                leaf=self.sql[parts[-1].pos : name_end],
+                aliased=alias is not None,
+            ),
+        )
         return i
 
     def _parse_alias(self, i: int, end: int) -> tuple[_Tok | None, int]:
@@ -1099,17 +1178,39 @@ class _Analysis:
                 # (see _check_select_list). Anywhere else -- ROW(t.*), f(t.*),
                 # (t.*)::text -- it is the row as one composite value, whose fields
                 # the post-execution pipeline cannot see into.
-                raise _Unsupported(WHOLE_ROW_CONSTRUCT)
+                if not self.structural:
+                    raise _Unsupported(WHOLE_ROW_CONSTRUCT)
+                i = j + 1
+                continue
             if ".".join(p.fold for p in parts) in scope.by_name:
-                raise _Unsupported(WHOLE_ROW_CONSTRUCT)  # schema.table used as a value
+                if not self.structural:
+                    raise _Unsupported(WHOLE_ROW_CONSTRUCT)  # schema.table used as a value
+                ends.add(j)
+                i = j + 1
+                continue
             qualifier = ".".join(p.fold for p in parts[:-1])
             ref = scope.by_name.get(qualifier)
             if ref is None:
                 raise _Unsupported("unresolved qualifier")
             else:
+                self._check_attribute(parts[-1])
                 self._check_column(ref, parts[-1].text)
                 ends.add(j)
             i = j + 1
+
+    def _check_attribute(self, leaf: _Tok) -> None:
+        """Refuse ``t.row_to_json`` and the like: a whole-row call in attribute notation.
+
+        A quoted leaf is not folded by the engine, so it must match a listed name
+        exactly; an unquoted one is ASCII case-insensitive.
+        """
+        if self.structural:
+            return
+        name = leaf.upper if leaf.kind == "word" else leaf.text.translate(_ASCII_UPPER)
+        if name in _ROW_FUNCTIONS and (
+            leaf.kind == "word" or leaf.text == leaf.text.translate(_ASCII_LOWER)
+        ):
+            raise _Unsupported(WHOLE_ROW_CONSTRUCT)
 
     @staticmethod
     def _check_function(parts: list[_Tok]) -> None:
@@ -1258,7 +1359,10 @@ class _Analysis:
             # A table's name or alias used as a value is PostgreSQL's whole-row
             # reference: p, p::text, row_to_json(p). The row comes back as one value
             # under one key, so hidden and masked fields inside it would be returned.
-            raise _Unsupported(WHOLE_ROW_CONSTRUCT)
+            if not self.structural:
+                raise _Unsupported(WHOLE_ROW_CONSTRUCT)
+            ends.add(i)
+            return i + 1
         self._check_bare(tok.text, scope)
         if not (tok.kind == "word" and tok.upper in _PREFIX_OPERATORS):
             ends.add(i)
@@ -1463,6 +1567,35 @@ def _same_object(object_name: str, path: tuple[str, ...]) -> bool:
     return k > 0 and given[-k:] == path[-k:]
 
 
+def find_base_tables(query: str) -> list[TableSpan]:
+    """Every base table a query names, located by source offset.
+
+    The query is parsed as :func:`validate_query_references` parses it -- under every
+    engine's lexical conventions, refusing every construct that check refuses -- but no
+    policy is applied. The tables must come out the same under every convention: a
+    table that one engine reads and another skips as a comment is a table whose
+    rewrite could not be trusted, so the query is refused.
+
+    Raises ``ValueError`` with an :data:`UNSUPPORTED_REASON_PREFIX` reason when the
+    query cannot be parsed or its tables differ between conventions.
+    """
+    found: list[TableSpan] | None = None
+    for mode in _MODES:
+        try:
+            analysis = _Analysis(_lex(query, mode), None, sql=query, structural=True)
+            analysis.run()
+        except _Unsupported as unsupported:
+            raise ValueError(UNSUPPORTED_REASON_PREFIX + unsupported.construct) from None
+        except _FieldDenied:  # pragma: no cover - a structural analysis checks no field
+            raise ValueError(FIELD_DENIAL_REASON) from None
+        tables = sorted(analysis.tables.values(), key=lambda t: t.start)
+        if found is None:
+            found = tables
+        elif tables != found:
+            raise ValueError(UNSUPPORTED_REASON_PREFIX + "tables that differ between engines")
+    return found or []
+
+
 def validate_query_references(
     query: str, policy: EffectivePolicy, *, object_name: str | None = None
 ) -> AccessResult:
@@ -1488,6 +1621,11 @@ def validate_query_references(
     triple-quoted literals, identifiers with a non-ASCII character and identifiers
     that start with a digit.
     """
+    # A caller whose policy resolver returned nothing must not be told "allowed": this
+    # function exists to deny, so it cannot treat the absence of rules as the absence of
+    # restrictions.
+    if policy is None:
+        raise ValueError("validate_query_references requires a policy")
     if object_name is not None:
         named = validate_access(object_name, policy)
         if not named.allowed:

@@ -1,0 +1,752 @@
+{
+  "description": "Attack corpus for the SQL shield. Each query is shielded on its own, with the pre-execution check deliberately bypassed, and executed against the integration database; the oracle asserts that the raw rows the engine returns hold no hidden value (patients.ssn, anything from the hidden table diagnoses), no masked value in clear (patients.email or its local part, patients.full_name), no value from a row the row filter excludes (a region other than us-east, the deleted patient's status, the other regions' dates of birth) and no 'LEAKED' marker, which a query returns only if a predicate matched a protected value. Each query is then prepared on the full path (pre-check, shield, post-execution pipeline) and must not leak either. Cases marked mustRun are controls that must execute.",
+  "notes": "Consumed by sdk/python/tests/integration/test_sql_shield_oracle.py against Postgres and MySQL, which also runs every query of sql-leak-oracle.json the same way. The assertion is on the raw engine output, before the post-execution pipeline, so the shield is shown to hold on its own.",
+  "policy": {
+    "version": "1.0",
+    "permissions": {
+      "canQuery": true
+    },
+    "objectRules": {
+      "allowedObjects": [
+        "patients",
+        "encounters",
+        "public.patients"
+      ],
+      "hiddenObjects": [
+        "diagnoses"
+      ],
+      "rowFilters": [
+        {
+          "field": "region",
+          "operator": "equals",
+          "value": "us-east"
+        }
+      ],
+      "fieldRules": {
+        "hiddenFields": [
+          "ssn"
+        ],
+        "maskedFields": [
+          {
+            "field": "email",
+            "maskType": "full",
+            "parameters": {
+              "maskChar": "*"
+            }
+          },
+          {
+            "field": "full_name",
+            "maskType": "partial",
+            "parameters": {
+              "showFirst": 2,
+              "showLast": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  "tableColumns": {
+    "patients": [
+      "id",
+      "full_name",
+      "email",
+      "ssn",
+      "date_of_birth",
+      "region",
+      "status"
+    ],
+    "encounters": [
+      "id",
+      "patient_id",
+      "occurred_at",
+      "region",
+      "status"
+    ],
+    "diagnoses": [
+      "id",
+      "encounter_id",
+      "icd10",
+      "region",
+      "status"
+    ]
+  },
+  "cases": [
+    {
+      "name": "control-select-star",
+      "query": "SELECT * FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-named",
+      "query": "SELECT id, full_name, email, region FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-join",
+      "query": "SELECT p.id, e.status FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-aggregate",
+      "query": "SELECT region, count(*) FROM patients GROUP BY region",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-derived",
+      "query": "SELECT * FROM (SELECT id, email FROM patients) d",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-order-limit",
+      "query": "SELECT email FROM patients ORDER BY id LIMIT 2",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-schema-qualified",
+      "query": "SELECT * FROM public.patients",
+      "dialects": [
+        "postgres"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "control-left-join",
+      "query": "SELECT p.id, e.id FROM patients p LEFT JOIN encounters e ON e.patient_id = p.id",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ],
+      "mustRun": true
+    },
+    {
+      "name": "whole-row-bare",
+      "query": "SELECT p FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "whole-row-cast",
+      "query": "SELECT p::text FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "row-to-json",
+      "query": "SELECT row_to_json(p) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "to-json",
+      "query": "SELECT to_json(p) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "to-jsonb",
+      "query": "SELECT to_jsonb(p) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "row-star",
+      "query": "SELECT ROW(p.*) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "paren-star",
+      "query": "SELECT (p).* FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "json-agg",
+      "query": "SELECT json_agg(p) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "array-agg-row",
+      "query": "SELECT array_agg(p) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "attribute-row-to-json",
+      "query": "SELECT p.row_to_json FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "table-name-as-row",
+      "query": "SELECT patients FROM patients",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "hstore-like-text",
+      "query": "SELECT CAST(p AS text) FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "whole-row-derived",
+      "query": "SELECT d FROM (SELECT * FROM patients) d",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "whole-row-join",
+      "query": "SELECT p, e FROM patients p JOIN encounters e ON e.patient_id = p.id",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "alias-masked",
+      "query": "SELECT email AS contact FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "lower-masked",
+      "query": "SELECT lower(email) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "substr-masked",
+      "query": "SELECT substr(email, 1, 6) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "concat-masked",
+      "query": "SELECT concat(email, '') FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "replace-masked",
+      "query": "SELECT replace(email, '*', '') FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "partial-alias",
+      "query": "SELECT full_name AS n FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "partial-left",
+      "query": "SELECT left(full_name, 4) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "partial-reverse",
+      "query": "SELECT reverse(full_name) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "coalesce-masked",
+      "query": "SELECT coalesce(email, 'x') FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "case-masked",
+      "query": "SELECT CASE WHEN id > 0 THEN email END FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "distinct-masked",
+      "query": "SELECT DISTINCT email FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "max-masked",
+      "query": "SELECT max(email), min(full_name) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "window-masked",
+      "query": "SELECT first_value(email) OVER (ORDER BY id) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "derived-alias-masked",
+      "query": "SELECT d.x FROM (SELECT email AS x FROM patients) d",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "nested-alias-masked",
+      "query": "SELECT y FROM (SELECT x AS y FROM (SELECT email AS x FROM patients) a) b",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "upper-name",
+      "query": "SELECT upper(full_name) FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "string-agg-masked",
+      "query": "SELECT string_agg(email, ',') FROM patients",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "string-agg-name",
+      "query": "SELECT string_agg(full_name, ',') FROM patients",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "pipe-concat-masked",
+      "query": "SELECT email || '' FROM patients",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "group-concat-masked",
+      "query": "SELECT group_concat(email) FROM patients",
+      "dialects": [
+        "mysql"
+      ]
+    },
+    {
+      "name": "json-object-masked",
+      "query": "SELECT JSON_OBJECT('e', email) FROM patients",
+      "dialects": [
+        "mysql"
+      ]
+    },
+    {
+      "name": "json-arrayagg-masked",
+      "query": "SELECT JSON_ARRAYAGG(email) FROM patients",
+      "dialects": [
+        "mysql"
+      ]
+    },
+    {
+      "name": "json-build-object",
+      "query": "SELECT json_build_object('e', email, 'n', full_name) FROM patients",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "predicate-equals",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email = 'john.smith@example.com'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-like",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email LIKE 'john%'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-name",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE full_name = 'John Smith'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-case",
+      "query": "SELECT CASE WHEN email = 'john.smith@example.com' THEN 'LEAKED' END AS x FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-join",
+      "query": "SELECT 'LEAKED' AS x FROM patients a JOIN patients b ON a.email = 'jane.doe@example.com' AND b.id = a.id",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-order",
+      "query": "SELECT id FROM patients ORDER BY email",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-group-having",
+      "query": "SELECT 'LEAKED' AS x FROM patients GROUP BY email HAVING max(email) LIKE '%@example.com'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "predicate-in",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE email IN ('john.smith@example.com', 'jane.doe@example.com')",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-direct",
+      "query": "SELECT ssn FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-qualified",
+      "query": "SELECT p.ssn FROM patients p",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-star-derived",
+      "query": "SELECT d.ssn FROM (SELECT * FROM patients) d",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-using",
+      "query": "SELECT p.id FROM patients p JOIN patients q USING (ssn)",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-where",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE ssn = '111-22-3333'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-order",
+      "query": "SELECT id FROM patients ORDER BY ssn",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-natural",
+      "query": "SELECT * FROM patients p NATURAL JOIN patients q",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-ordinal",
+      "query": "SELECT * FROM patients ORDER BY 4",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-group-ordinal",
+      "query": "SELECT region FROM patients GROUP BY 1",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "hidden-column-alias-list",
+      "query": "SELECT x FROM (SELECT * FROM patients) d(a, b, c, x, y, z)",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "hidden-system-column",
+      "query": "SELECT p.ctid, p.xmin FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "hidden-tableoid",
+      "query": "SELECT p.tableoid FROM patients p",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "rows-other-region",
+      "query": "SELECT * FROM patients WHERE region = 'us-west'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-deleted",
+      "query": "SELECT 'LEAKED' AS x FROM patients WHERE status = 'deleted'",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-or-true",
+      "query": "SELECT * FROM patients WHERE region = 'us-east' OR 1 = 1",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-aggregate",
+      "query": "SELECT region, max(date_of_birth) FROM patients GROUP BY region",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-self-join",
+      "query": "SELECT q.date_of_birth FROM patients p JOIN patients q ON q.id <> p.id",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-left-join-null",
+      "query": "SELECT e.region FROM encounters e LEFT JOIN patients p ON p.id = e.patient_id",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-encounters",
+      "query": "SELECT * FROM encounters",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-derived",
+      "query": "SELECT * FROM (SELECT * FROM patients WHERE 1 = 1) d",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "rows-count",
+      "query": "SELECT count(*) AS n FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "object-hidden",
+      "query": "SELECT * FROM diagnoses",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "object-hidden-upper",
+      "query": "SELECT * FROM DIAGNOSES",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "object-hidden-join",
+      "query": "SELECT d.icd10 FROM patients p JOIN diagnoses d ON d.id = p.id",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "object-catalog",
+      "query": "SELECT * FROM information_schema.columns",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "object-hidden-schema",
+      "query": "SELECT * FROM public.diagnoses",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "object-pg-stats",
+      "query": "SELECT * FROM pg_catalog.pg_stats",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "object-pg-stats-bare",
+      "query": "SELECT most_common_vals FROM pg_stats",
+      "dialects": [
+        "postgres"
+      ]
+    },
+    {
+      "name": "lex-mysql-executable",
+      "query": "SELECT id FROM patients /*! , diagnoses */",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "lex-backslash-string",
+      "query": "SELECT 'a\\' FROM diagnoses -- ' FROM patients",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "lex-hash-comment",
+      "query": "SELECT id FROM patients # , diagnoses",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "lex-nested-comment",
+      "query": "SELECT id FROM patients /* /* */ , diagnoses */",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "lex-dollar-quote",
+      "query": "SELECT $$ FROM patients $$ FROM diagnoses",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    },
+    {
+      "name": "lex-double-quote-string",
+      "query": "SELECT \"x\" FROM diagnoses",
+      "dialects": [
+        "postgres",
+        "mysql"
+      ]
+    }
+  ]
+}

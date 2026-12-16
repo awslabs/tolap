@@ -618,7 +618,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
             {
                 executed.Add(sql);
                 return await RunRawAsync(sql);
-            });
+            },
+            allowUnshielded: true);
 
         // The delegate received the rewritten text, not the caller's.
         executed.Should().ContainSingle();
@@ -646,7 +647,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
         };
 
         var prep = Wrapper().PrepareSqlQuery(
-            Sign(policy), new PreExecuteArgs("pg-query"), "SELECT id FROM audit_log");
+            Sign(policy), new PreExecuteArgs("pg-query"), "SELECT id FROM audit_log",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("object is hidden");
@@ -660,7 +662,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
         var prep = Wrapper().PrepareSqlQuery(
             Sign(Policy(hiddenFields: new[] { "ssn" })),
             new PreExecuteArgs("pg-query"),
-            "SELECT id FROM patients WHERE ssn = '111-22-3333'");
+            "SELECT id FROM patients WHERE ssn = '111-22-3333'",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Contain("permission");
@@ -682,7 +685,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
         var prep = Wrapper().PrepareSqlQuery(
             Sign(policy), new PreExecuteArgs("pg-query"),
             "SELECT id, region, full_name FROM patients ORDER BY id",
-            dialect: SqlDialect.Postgres);
+            dialect: SqlDialect.Postgres,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Rewritten.Should().BeTrue();
@@ -705,7 +709,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
             Sign(Policy(rowFilters: new[] { new RowFilter("region", FilterOperator.Like, "us-%") })),
             new PreExecuteArgs("pg-query"),
             "SELECT id, region FROM patients",
-            dialect: SqlDialect.Postgres);
+            dialect: SqlDialect.Postgres,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.FullyPushedDown.Should().BeTrue();
@@ -722,7 +727,7 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
 
         const string sql = "SELECT id, region FROM patients ORDER BY id";
 
-        var prep = Wrapper().PrepareSqlQuery(Sign(Policy()), new PreExecuteArgs("pg-query"), sql);
+        var prep = Wrapper().PrepareSqlQuery(Sign(Policy()), new PreExecuteArgs("pg-query"), sql, allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Rewritten.Should().BeFalse();
@@ -734,7 +739,7 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
     {
         ScenarioHelpers.RequireService(_db.Ready, "a local database", _db.SkipReason);
 
-        var prep = Wrapper().PrepareSqlQuery(Sign(Policy()), new PreExecuteArgs("pg-query"), "   ");
+        var prep = Wrapper().PrepareSqlQuery(Sign(Policy()), new PreExecuteArgs("pg-query"), "   ", allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("query is empty");
@@ -751,7 +756,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
             "integration-user", "integration-tenant", new[] { Policy() });
 
         var prep = Wrapper().PrepareSqlQuery(
-            unsigned, new PreExecuteArgs("pg-query"), "SELECT id FROM patients");
+            unsigned, new PreExecuteArgs("pg-query"), "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("invalid signature");
@@ -861,7 +867,8 @@ public sealed class PostgresQueryRewriteTests : IClassFixture<PostgresFixture>
         });
 
         var prep = Wrapper().PrepareSqlQuery(
-            Sign(policy), new PreExecuteArgs("pg-query"), "SELECT id, region FROM patients");
+            Sign(policy), new PreExecuteArgs("pg-query"), "SELECT id, region FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.FullyPushedDown.Should().BeFalse();

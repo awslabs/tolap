@@ -67,7 +67,7 @@ function fakeDatabase(query: string): Record<string, unknown>[] {
 }
 
 function runMode(p: EffectivePolicy, mode: SqlEnforcementMode) {
-  const prep = prepareSqlQuery(SQL, p, { dialect: SqlDialect.Postgres, mode });
+  const prep = prepareSqlQuery(SQL, p, { dialect: SqlDialect.Postgres, mode, allowUnshielded: true });
   expect(prep.allowed).toBe(true);
   return applyResultPipeline(fakeDatabase(prep.query), p);
 }
@@ -121,10 +121,12 @@ describe("the modes really do differ in what they ask the database", () => {
     const rewritten = prepareSqlQuery(SQL, p, {
       dialect: SqlDialect.Postgres,
       mode: SqlEnforcementMode.RewriteAndPost,
+      allowUnshielded: true,
     });
     const postOnly = prepareSqlQuery(SQL, p, {
       dialect: SqlDialect.Postgres,
       mode: SqlEnforcementMode.PostOnly,
+      allowUnshielded: true,
     });
 
     expect(rewritten.rewritten).toBe(true);
@@ -142,6 +144,7 @@ describe("the modes really do differ in what they ask the database", () => {
     const prep = prepareSqlQuery(SQL, CASES["mixed pushable and not"], {
       dialect: SqlDialect.Postgres,
       mode: SqlEnforcementMode.PostOnly,
+      allowUnshielded: true,
     });
     expect(prep.unpushableFilters).toHaveLength(2);
     expect(fullyPushedDown(prep)).toBe(false);
@@ -156,7 +159,9 @@ describe("PostOnly skips the rewrite, not the checks", () => {
     // rewrite path, choosing PostOnly would hand the agent a column the policy hides.
     const prep = prepareSqlQuery("SELECT id, ssn FROM patients", policy({
       fieldRules: { hiddenFields: ["ssn"] },
-    }), { dialect: SqlDialect.Postgres, mode });
+    }), { dialect: SqlDialect.Postgres, mode,
+    allowUnshielded: true,
+  });
     expect(prep.allowed).toBe(false);
     expect(prep.denialReason).toContain("permission");
   });
@@ -165,19 +170,20 @@ describe("PostOnly skips the rewrite, not the checks", () => {
     const prep = prepareSqlQuery("SELECT id FROM encounters", policy(), {
       dialect: SqlDialect.Postgres,
       mode,
+      allowUnshielded: true,
     });
     expect(prep.allowed).toBe(false);
   });
 
   it.each(bothModes)("denies when canQuery is false (%s)", (mode) => {
     const p = { ...policy(), permissions: { canQuery: false } } as unknown as EffectivePolicy;
-    const prep = prepareSqlQuery(SQL, p, { dialect: SqlDialect.Postgres, mode });
+    const prep = prepareSqlQuery(SQL, p, { dialect: SqlDialect.Postgres, mode, allowUnshielded: true });
     expect(prep.allowed).toBe(false);
     expect(prep.denialReason).toBe("query not permitted");
   });
 
   it.each(bothModes)("denies an empty query (%s)", (mode) => {
-    expect(prepareSqlQuery("   ", policy(), { mode }).allowed).toBe(false);
+    expect(prepareSqlQuery("   ", policy(), { mode, allowUnshielded: true }).allowed).toBe(false);
   });
 });
 
@@ -189,8 +195,7 @@ describe("mode resolution", () => {
     expect(DEFAULT_ENFORCEMENT_MODE).toBe(SqlEnforcementMode.RewriteAndPost);
     expect(resolveEnforcementMode(undefined)).toBe(SqlEnforcementMode.RewriteAndPost);
     expect(prepareSqlQuery(SQL, CASES["pushable equals"], {
-      dialect: SqlDialect.Postgres,
-    }).rewritten).toBe(true);
+      dialect: SqlDialect.Postgres, allowUnshielded: true }).rewritten).toBe(true);
   });
 
   it("accepts the wire strings, so a mode can come from configuration", () => {
@@ -213,7 +218,7 @@ describe("mode resolution", () => {
     // Resolved first in prepareSqlQuery, so a bad mode cannot rewrite a query on its way
     // to reporting the error.
     expect(() =>
-      prepareSqlQuery(SQL, CASES["pushable equals"], { mode: "nope" }),
+      prepareSqlQuery(SQL, CASES["pushable equals"], { mode: "nope", allowUnshielded: true }),
     ).toThrow(/unrecognized SQL enforcement mode/);
   });
 });

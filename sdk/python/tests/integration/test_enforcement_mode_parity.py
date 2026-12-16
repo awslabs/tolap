@@ -76,7 +76,7 @@ def _run(conn, policy: EffectivePolicy, sql: str, mode, dialect) -> list[dict]:
     column-name, which compared equal across every row and made the parity assertions
     meaningless while still failing on the row *count*.
     """
-    prep = prepare_sql_query(sql, policy, dialect=dialect, mode=mode)
+    prep = prepare_sql_query(sql, policy, dialect=dialect, mode=mode, allow_unshielded=True)
     assert prep.allowed, prep.denial_reason
     with conn.cursor() as cur:
         cur.execute(prep.query)
@@ -165,10 +165,12 @@ def test_the_two_modes_really_did_differ_in_what_they_asked_the_database() -> No
     """
     policy = _CASES["combined"]
     rewritten = prepare_sql_query(
-        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.rewrite_and_post
+        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.rewrite_and_post,
+        allow_unshielded=True,
     )
     post_only = prepare_sql_query(
-        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.post_only
+        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.post_only,
+        allow_unshielded=True,
     )
 
     assert rewritten.query != post_only.query
@@ -192,7 +194,8 @@ def test_post_only_reports_every_filter_as_unpushed() -> None:
     """
     policy = _CASES["combined"]
     prep = prepare_sql_query(
-        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.post_only
+        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.post_only,
+        allow_unshielded=True,
     )
 
     assert len(prep.unpushable_filters) == len(policy.object_rules.row_filters)
@@ -210,7 +213,8 @@ def test_post_only_still_denies_a_query_naming_a_hidden_field() -> None:
 
     for mode in (SqlEnforcementMode.rewrite_and_post, SqlEnforcementMode.post_only):
         prep = prepare_sql_query(
-            "SELECT id, ssn FROM patients", policy, dialect=SqlDialect.postgres, mode=mode
+            "SELECT id, ssn FROM patients", policy, dialect=SqlDialect.postgres, mode=mode,
+            allow_unshielded=True,
         )
         assert prep.allowed is False, f"{mode} allowed a query naming a hidden field"
         assert "permission" in (prep.denial_reason or "")
@@ -221,7 +225,8 @@ def test_post_only_still_denies_a_disallowed_object() -> None:
 
     for mode in (SqlEnforcementMode.rewrite_and_post, SqlEnforcementMode.post_only):
         prep = prepare_sql_query(
-            "SELECT id FROM encounters", policy, dialect=SqlDialect.postgres, mode=mode
+            "SELECT id FROM encounters", policy, dialect=SqlDialect.postgres, mode=mode,
+            allow_unshielded=True,
         )
         assert prep.allowed is False, f"{mode} allowed a disallowed object"
 
@@ -238,7 +243,7 @@ def test_post_only_still_denies_when_canquery_is_false() -> None:
     )
 
     for mode in (SqlEnforcementMode.rewrite_and_post, SqlEnforcementMode.post_only):
-        prep = prepare_sql_query(_SQL, policy, dialect=SqlDialect.postgres, mode=mode)
+        prep = prepare_sql_query(_SQL, policy, dialect=SqlDialect.postgres, mode=mode, allow_unshielded=True)
         assert prep.allowed is False, f"{mode} allowed a query under canQuery=False"
 
 
@@ -252,9 +257,10 @@ def test_default_mode_rewrites() -> None:
     assert DEFAULT_ENFORCEMENT_MODE is SqlEnforcementMode.rewrite_and_post
 
     policy = _CASES["combined"]
-    omitted = prepare_sql_query(_SQL, policy, dialect=SqlDialect.postgres)
+    omitted = prepare_sql_query(_SQL, policy, dialect=SqlDialect.postgres, allow_unshielded=True)
     explicit = prepare_sql_query(
-        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.rewrite_and_post
+        _SQL, policy, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.rewrite_and_post,
+        allow_unshielded=True,
     )
     assert omitted.query == explicit.query
     assert omitted.rewritten is True
@@ -270,17 +276,18 @@ def test_an_unrecognized_mode_raises_rather_than_defaulting(bad: str) -> None:
     accepting near-misses case-insensitively would make the accepted set unclear.
     """
     with pytest.raises(ValueError, match="unrecognized SQL enforcement mode"):
-        prepare_sql_query(_SQL, _CASES["combined"], dialect=SqlDialect.postgres, mode=bad)
+        prepare_sql_query(_SQL, _CASES["combined"], dialect=SqlDialect.postgres, mode=bad, allow_unshielded=True)
 
 
 def test_a_string_mode_is_accepted_for_config_driven_callers() -> None:
     """The wire values work, so a mode can come from a config file or env var."""
     policy = _CASES["combined"]
     assert (
-        prepare_sql_query(_SQL, policy, dialect=SqlDialect.postgres, mode="postOnly").query == _SQL
+        prepare_sql_query(_SQL, policy, dialect=SqlDialect.postgres, mode="postOnly", allow_unshielded=True).query == _SQL
     )
     assert prepare_sql_query(
-        _SQL, policy, dialect=SqlDialect.postgres, mode="rewriteAndPost"
+        _SQL, policy, dialect=SqlDialect.postgres, mode="rewriteAndPost",
+        allow_unshielded=True,
     ).rewritten is True
 
 
@@ -310,6 +317,7 @@ def test_execute_sql_with_enforcement_rejects_an_unsigned_context() -> None:
         _SQL,
         lambda q: [{"id": 1, "full_name": "John", "email": "j@x.com", "region": "us-east", "status": "active"}],
         dialect=SqlDialect.postgres,
+        allow_unshielded=True,
     )
     assert rows == [
         {"id": 1, "full_name": "John", "email": "j@x.com", "region": "us-east", "status": "active"}
@@ -318,7 +326,8 @@ def test_execute_sql_with_enforcement_rejects_an_unsigned_context() -> None:
     unsigned = build_security_context("u", "t", [policy])
     with pytest.raises(PermissionError, match="Access denied"):
         wrapper.execute_sql_with_enforcement(
-            unsigned, _SQL, lambda q: [], dialect=SqlDialect.postgres
+            unsigned, _SQL, lambda q: [], dialect=SqlDialect.postgres,
+            allow_unshielded=True,
         )
 
 
@@ -338,9 +347,10 @@ def test_execute_sql_with_enforcement_honours_the_mode() -> None:
         seen.append(query)
         return []
 
-    wrapper.execute_sql_with_enforcement(context, _SQL, execute, dialect=SqlDialect.postgres)
+    wrapper.execute_sql_with_enforcement(context, _SQL, execute, dialect=SqlDialect.postgres, allow_unshielded=True)
     wrapper.execute_sql_with_enforcement(
-        context, _SQL, execute, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.post_only
+        context, _SQL, execute, dialect=SqlDialect.postgres, mode=SqlEnforcementMode.post_only,
+        allow_unshielded=True,
     )
 
     assert "WHERE" in seen[0]

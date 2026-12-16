@@ -10277,6 +10277,774 @@
       }
     },
     {
+      "name": "attribute-notation-row-to-json",
+      "query": "SELECT p.row_to_json FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-to-json",
+      "query": "SELECT p.to_json FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-to-jsonb",
+      "query": "SELECT p.to_jsonb FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-json-agg",
+      "query": "SELECT p.json_agg FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-jsonb-agg",
+      "query": "SELECT p.jsonb_agg FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-array-agg",
+      "query": "SELECT p.array_agg FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-any-value",
+      "query": "SELECT p.any_value FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-arbitrary",
+      "query": "SELECT p.arbitrary FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-hstore",
+      "query": "SELECT p.hstore FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-uppercase",
+      "query": "SELECT P.ROW_TO_JSON FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-mixed-case",
+      "query": "SELECT p.Row_To_Json FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-quoted-leaf",
+      "query": "SELECT p.\"row_to_json\" FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-table-name-qualifier",
+      "query": "SELECT patients.row_to_json FROM patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-schema-qualified",
+      "query": "SELECT public.patients.row_to_json FROM public.patients",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-in-where",
+      "query": "SELECT p.id FROM patients p WHERE p.to_json IS NOT NULL",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-in-order-by",
+      "query": "SELECT p.id FROM patients p ORDER BY p.to_json",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-aliased",
+      "query": "SELECT p.row_to_json AS j FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-nested-in-function",
+      "query": "SELECT length(p.to_json) FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-in-derived-table",
+      "query": "SELECT j FROM (SELECT p.to_json AS j FROM patients p) d",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-joined-alias",
+      "query": "SELECT e.to_json FROM patients p JOIN encounters e ON e.pid = p.id",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "query uses a construct the pre-execution check cannot resolve: whole-row reference"
+      }
+    },
+    {
+      "name": "attribute-notation-count-is-not-a-row-function",
+      "query": "SELECT p.count FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "attribute-notation-plain-column-still-allowed",
+      "query": "SELECT p.id, p.name FROM patients p",
+      "policy": {
+        "version": "1.0",
+        "permissions": {
+          "canQuery": true
+        },
+        "objectRules": {
+          "allowedObjects": [
+            "patients",
+            "encounters",
+            "public.patients"
+          ],
+          "fieldRules": {
+            "hiddenFields": [
+              "ssn"
+            ],
+            "maskedFields": [
+              {
+                "field": "email",
+                "maskType": "full",
+                "parameters": {
+                  "maskChar": "*"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
       "name": "whole-row-qualified-star-entry-still-allowed",
       "query": "SELECT p.* FROM patients p",
       "policy": {

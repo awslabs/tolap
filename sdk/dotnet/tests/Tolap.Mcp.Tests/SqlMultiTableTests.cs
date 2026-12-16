@@ -21,7 +21,7 @@ public class SqlMultiTableTests
     private const string SigningKey = "sql-multi-table-signing-key";
 
     /// <summary>Asserted so that a dropped case fails the suite rather than shrinking it quietly.</summary>
-    private const int ExpectedCaseCount = 431;
+    private const int ExpectedCaseCount = 453;
 
     private static readonly Lazy<IReadOnlyList<JsonElement>> s_cases = new(LoadCases);
 
@@ -95,7 +95,8 @@ public class SqlMultiTableTests
             .PrepareSqlQuery(
                 context,
                 new PreExecuteArgs("sql-query", ObjectName: ObjectNameOf(testCase)),
-                testCase.GetProperty("query").GetString()!);
+                testCase.GetProperty("query").GetString()!,
+            allowUnshielded: true);
 
         AssertMatches(testCase, prep.Allowed, prep.DenialReason);
     }
@@ -133,7 +134,8 @@ public class SqlMultiTableTests
 
         var prep = await wrapper.PrepareSqlQueryAsync(
             headers, "db:corpus:sql-multi-table", testCase.GetProperty("query").GetString()!,
-            objectName: ObjectNameOf(testCase));
+            objectName: ObjectNameOf(testCase),
+            allowUnshielded: true);
 
         AssertMatches(testCase, prep.Allowed, prep.DenialReason);
     }

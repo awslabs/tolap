@@ -310,7 +310,8 @@ class TestRewritingDeclinedStillReturnsTheRightRows:
         policy = _policy(row_filters=[US_EAST])
 
         prep = prepare_sql_query(
-            "SELECT id, region FROM patients", policy, dialect="oracle"
+            "SELECT id, region FROM patients", policy, dialect="oracle",
+            allow_unshielded=True,
         )
 
         # Nothing was pushed down: the database returns every row...
@@ -330,7 +331,8 @@ class TestRewritingDeclinedStillReturnsTheRightRows:
         policy = _policy(row_filters=[US_EAST])
 
         prep = prepare_sql_query(
-            "SELECT id, region FROM patients", policy, dialect="oracle"
+            "SELECT id, region FROM patients", policy, dialect="oracle",
+            allow_unshielded=True,
         )
 
         raw = _run_pg(db_conn, prep.query)
@@ -343,7 +345,7 @@ class TestRewritingDeclinedStillReturnsTheRightRows:
     def test_a_declined_limit_is_still_applied_after_the_fetch(self, mysql_conn) -> None:
         policy = _policy(max_results=2)
 
-        prep = prepare_sql_query("SELECT id FROM patients", policy, dialect="oracle")
+        prep = prepare_sql_query("SELECT id FROM patients", policy, dialect="oracle", allow_unshielded=True)
 
         assert len(_run_mysql(mysql_conn, prep.query)) == TOTAL_PATIENTS
         assert len(apply_result_pipeline(_run_mysql(mysql_conn, prep.query), policy)) == 2
@@ -351,7 +353,8 @@ class TestRewritingDeclinedStillReturnsTheRightRows:
     def test_declining_never_relaxes_a_denial(self, mysql_conn) -> None:
         """The pre-execution checks are not part of the rewrite and must still run."""
         prep = prepare_sql_query(
-            "SELECT ssn FROM patients", _policy(hidden_fields=["ssn"]), dialect="oracle"
+            "SELECT ssn FROM patients", _policy(hidden_fields=["ssn"]), dialect="oracle",
+            allow_unshielded=True,
         )
 
         assert prep.allowed is False
@@ -536,7 +539,7 @@ class TestLikeIsNotPushedWhereTheCollationCouldDisagree:
         query = _seed_collation_table_mysql(mysql_conn)
         policy = _policy(row_filters=[NOT_LIKE_ALICE])
 
-        prep = prepare_sql_query(query, policy, dialect=SqlDialect.mysql)
+        prep = prepare_sql_query(query, policy, dialect=SqlDialect.mysql, allow_unshielded=True)
 
         # Nothing pushed, and the decline is reported rather than silent.
         assert prep.allowed is True
@@ -566,7 +569,7 @@ class TestLikeIsNotPushedWhereTheCollationCouldDisagree:
         query = _seed_collation_table_pg(db_conn)
         policy = _policy(row_filters=[NOT_LIKE_ALICE])
 
-        prep = prepare_sql_query(query, policy, dialect=SqlDialect.postgres)
+        prep = prepare_sql_query(query, policy, dialect=SqlDialect.postgres, allow_unshielded=True)
 
         assert prep.rewritten is True
         assert "NOT LIKE 'alice%'" in prep.query
@@ -594,8 +597,8 @@ class TestLikeIsNotPushedWhereTheCollationCouldDisagree:
         mysql_query = _seed_collation_table_mysql(mysql_conn)
         policy = _policy(row_filters=[NOT_LIKE_ALICE])
 
-        pg_prep = prepare_sql_query(pg_query, policy, dialect=SqlDialect.postgres)
-        mysql_prep = prepare_sql_query(mysql_query, policy, dialect=SqlDialect.mysql)
+        pg_prep = prepare_sql_query(pg_query, policy, dialect=SqlDialect.postgres, allow_unshielded=True)
+        mysql_prep = prepare_sql_query(mysql_query, policy, dialect=SqlDialect.mysql, allow_unshielded=True)
 
         pg_rows = apply_result_pipeline(_run_pg(db_conn, pg_prep.query), policy)
         mysql_rows = apply_result_pipeline(
@@ -616,7 +619,7 @@ class TestLikeIsNotPushedWhereTheCollationCouldDisagree:
         rf = RowFilter(field="name", operator=FilterOperator.like, value="alice%")
         policy = _policy(row_filters=[rf])
 
-        prep = prepare_sql_query(query, policy, dialect=SqlDialect.mysql)
+        prep = prepare_sql_query(query, policy, dialect=SqlDialect.mysql, allow_unshielded=True)
 
         assert prep.query == query
         assert prep.unpushable_filters == [rf]

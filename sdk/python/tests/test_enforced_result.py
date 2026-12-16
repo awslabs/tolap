@@ -486,6 +486,7 @@ class TestOnlyExecuteWithEnforcementHonoursAMarker:
             context,
             "SELECT id, region, email FROM patients",
             lambda _query: EnforcedResult.for_context(once, context),
+            allow_unshielded=True,
         )
 
         assert out == apply_result_pipeline(once, context.effective_policy)
@@ -501,6 +502,7 @@ class TestOnlyExecuteWithEnforcementHonoursAMarker:
             context,
             "SELECT id, region, email FROM patients",
             lambda _query: EnforcedResult.for_context(leaked, context),
+            allow_unshielded=True,
         )
 
         assert out == []

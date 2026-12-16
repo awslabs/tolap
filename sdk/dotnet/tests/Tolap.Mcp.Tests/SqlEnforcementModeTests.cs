@@ -132,10 +132,12 @@ public class SqlEnforcementModeTests
 
         var rewritten = await Wrapper.ExecuteSqlWithEnforcementAsync(
             context, args, Sql, FakeDatabase, dialect: SqlDialect.Postgres,
-            mode: SqlEnforcementMode.RewriteAndPost);
+            mode: SqlEnforcementMode.RewriteAndPost,
+            allowUnshielded: true);
         var postOnly = await Wrapper.ExecuteSqlWithEnforcementAsync(
             context, args, Sql, FakeDatabase, dialect: SqlDialect.Postgres,
-            mode: SqlEnforcementMode.PostOnly);
+            mode: SqlEnforcementMode.PostOnly,
+            allowUnshielded: true);
 
         postOnly.Should().BeEquivalentTo(rewritten,
             $"{name}: the mode must not change what the caller sees (spec section 4)");
@@ -149,8 +151,8 @@ public class SqlEnforcementModeTests
         var context = Context(Policy(rowFilters: [new RowFilter("region", FilterOperator.Equals, Value: "us-east")], maxResults: 2));
         var args = new PreExecuteArgs("pg-query");
 
-        var rewritten = Wrapper.PrepareSqlQuery(context, args, Sql, dialect: SqlDialect.Postgres, mode: SqlEnforcementMode.RewriteAndPost);
-        var postOnly = Wrapper.PrepareSqlQuery(context, args, Sql, dialect: SqlDialect.Postgres, mode: SqlEnforcementMode.PostOnly);
+        var rewritten = Wrapper.PrepareSqlQuery(context, args, Sql, dialect: SqlDialect.Postgres, mode: SqlEnforcementMode.RewriteAndPost, allowUnshielded: true);
+        var postOnly = Wrapper.PrepareSqlQuery(context, args, Sql, dialect: SqlDialect.Postgres, mode: SqlEnforcementMode.PostOnly, allowUnshielded: true);
 
         rewritten.Rewritten.Should().BeTrue();
         rewritten.Query.Should().Contain("WHERE").And.Contain("LIMIT");
@@ -172,7 +174,8 @@ public class SqlEnforcementModeTests
             new RowFilter("status", FilterOperator.NotEquals, Value: "deleted")]);
 
         var prep = Wrapper.PrepareSqlQuery(Context(policy), new PreExecuteArgs("pg-query"), Sql,
-            dialect: SqlDialect.Postgres, mode: SqlEnforcementMode.PostOnly);
+            dialect: SqlDialect.Postgres, mode: SqlEnforcementMode.PostOnly,
+            allowUnshielded: true);
 
         prep.UnpushableFilters.Should().HaveCount(2);
         prep.FullyPushedDown.Should().BeFalse();
@@ -187,7 +190,8 @@ public class SqlEnforcementModeTests
         // rewrite path, choosing PostOnly would hand the agent a column the policy hides.
         var prep = Wrapper.PrepareSqlQuery(
             Context(Policy(hiddenFields: ["ssn"])), new PreExecuteArgs("pg-query"),
-            "SELECT id, ssn FROM patients", dialect: SqlDialect.Postgres, mode: mode);
+            "SELECT id, ssn FROM patients", dialect: SqlDialect.Postgres, mode: mode,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Contain("permission");
@@ -200,7 +204,8 @@ public class SqlEnforcementModeTests
     {
         var prep = Wrapper.PrepareSqlQuery(
             Context(Policy()), new PreExecuteArgs("pg-query"),
-            "SELECT id FROM encounters", dialect: SqlDialect.Postgres, mode: mode);
+            "SELECT id FROM encounters", dialect: SqlDialect.Postgres, mode: mode,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
     }
@@ -212,7 +217,8 @@ public class SqlEnforcementModeTests
     {
         var prep = Wrapper.PrepareSqlQuery(
             Context(Policy(canQuery: false)), new PreExecuteArgs("pg-query"), Sql,
-            dialect: SqlDialect.Postgres, mode: mode);
+            dialect: SqlDialect.Postgres, mode: mode,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
     }
@@ -227,7 +233,7 @@ public class SqlEnforcementModeTests
         SqlEnforcementModes.Resolve(null).Should().Be(SqlEnforcementMode.RewriteAndPost);
 
         var context = Context(Policy(rowFilters: [new RowFilter("region", FilterOperator.Equals, Value: "us-east")]));
-        var omitted = Wrapper.PrepareSqlQuery(context, new PreExecuteArgs("pg-query"), Sql, dialect: SqlDialect.Postgres);
+        var omitted = Wrapper.PrepareSqlQuery(context, new PreExecuteArgs("pg-query"), Sql, dialect: SqlDialect.Postgres, allowUnshielded: true);
 
         omitted.Rewritten.Should().BeTrue();
     }

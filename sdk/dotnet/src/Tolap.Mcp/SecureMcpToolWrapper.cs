@@ -189,6 +189,21 @@ public sealed class SecureMcpToolWrapper
     /// rewriter's own dialect, or <see cref="SqlDialect.Ansi"/>. An unrecognized value rewrites
     /// nothing and reports every filter, leaving the post-execution pass to enforce them.
     /// </param>
+    /// <exception cref="ArgumentException"><paramref name="tableColumns"/> is malformed, or given with <see cref="SqlEnforcementMode.PostOnly"/>.</exception>
+    /// <param name="tableColumns">
+    /// Each table the query may read, mapped to its columns (for example from
+    /// <c>information_schema.columns</c>). Turns on the shield: every table the query reads is
+    /// replaced by a subquery holding only the policy's visible columns, masks applied and row
+    /// filters pushed inside, so no construct in the query can reach a hidden column (see
+    /// <see cref="SqlQueryShield"/>). A table the map does not list refuses the query.
+    /// <b>Required</b> unless <paramref name="allowUnshielded"/> says otherwise.
+    /// </param>
+    /// <param name="allowUnshielded">
+    /// Accepts a query in which no table was shielded, stated at the call site rather than
+    /// reached by omission. Required when <paramref name="tableColumns"/> is not supplied,
+    /// including under <see cref="SqlEnforcementMode.PostOnly"/>, which cannot shield because
+    /// it promises the query untouched. Supplying both throws: they ask for opposite things.
+    /// </param>
     public async Task<SqlQueryPreparation> PrepareSqlQueryAsync(
         object mcpRequest,
         string sourceConnectionId,
@@ -196,11 +211,17 @@ public sealed class SecureMcpToolWrapper
         string? objectName = null,
         ISqlQueryRewriter? rewriter = null,
         SqlDialect? dialect = null,
-        SqlEnforcementMode? mode = null)
+        SqlEnforcementMode? mode = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null,
+        bool allowUnshielded = false)
     {
         // Resolved before any work so an out-of-range mode throws rather than rewriting a
         // query the caller asked not to be touched.
         var resolvedMode = SqlEnforcementModes.Resolve(mode);
+        // Before any check: an unshielded query is a decision the caller states, never one
+        // it reaches by leaving an argument out.
+        var columns = SqlQueryPreparation.ResolveTableColumns(
+            tableColumns, resolvedMode, allowUnshielded);
         rewriter ??= new SqlQueryRewriter();
 
         if (string.IsNullOrWhiteSpace(sql))
@@ -246,6 +267,12 @@ public sealed class SecureMcpToolWrapper
                 Query: sql,
                 Rewritten: false,
                 UnpushableFilters: policy.ObjectRules?.RowFilters ?? []);
+        }
+
+        if (columns is not null)
+        {
+            var shielded = SqlQueryPreparation.Shield(sql, policy, columns, rewriter, dialect);
+            return shielded.Allowed ? shielded : Refuse(shielded.DenialReason ?? "access denied", sql);
         }
 
         var rewritten = rewriter.RewriteQuery(sql, policy, dialect);

@@ -1036,7 +1036,8 @@ class TestLikePushdownRequiresACaseSensitiveDialect:
         rf = RowFilter(field="name", operator=operator, value="alice%")
 
         prep = prepare_sql_query(
-            "SELECT id, name FROM patients", _policy(row_filters=[rf]), dialect=dialect
+            "SELECT id, name FROM patients", _policy(row_filters=[rf]), dialect=dialect,
+            allow_unshielded=True,
         )
 
         assert prep.allowed is True
@@ -1438,6 +1439,7 @@ class TestPrepareSqlQuery:
         prep = prepare_sql_query(
             "SELECT id, name FROM patients",
             _policy(row_filters=[US_FILTER], max_results=100, allowed_objects=["patients"]),
+            allow_unshielded=True,
         )
 
         assert prep.allowed is True
@@ -1447,28 +1449,29 @@ class TestPrepareSqlQuery:
         assert prep.fully_pushed_down is True
 
     def test_an_empty_query_is_denied(self) -> None:
-        prep = prepare_sql_query("   ", _policy())
+        prep = prepare_sql_query("   ", _policy(), allow_unshielded=True)
 
         assert prep.allowed is False
         assert prep.denial_reason == "query is empty"
         assert prep.query == "   "
 
     def test_a_policy_that_cannot_query_is_denied(self) -> None:
-        prep = prepare_sql_query("SELECT id FROM t", _policy(can_query=False))
+        prep = prepare_sql_query("SELECT id FROM t", _policy(can_query=False), allow_unshielded=True)
 
         assert prep.allowed is False
         assert prep.denial_reason == "query not permitted"
 
     def test_a_hidden_object_is_denied(self) -> None:
         prep = prepare_sql_query(
-            "SELECT id FROM billing_internal", _policy(hidden_objects=["billing_internal"])
+            "SELECT id FROM billing_internal", _policy(hidden_objects=["billing_internal"]),
+            allow_unshielded=True,
         )
 
         assert prep.allowed is False
         assert prep.denial_reason == "object is hidden"
 
     def test_an_object_outside_the_allow_list_is_denied(self) -> None:
-        prep = prepare_sql_query("SELECT id FROM secrets", _policy(allowed_objects=["patients"]))
+        prep = prepare_sql_query("SELECT id FROM secrets", _policy(allowed_objects=["patients"]), allow_unshielded=True)
 
         assert prep.allowed is False
         assert prep.denial_reason == "object not in allowed set"
@@ -1478,31 +1481,32 @@ class TestPrepareSqlQuery:
             "SELECT id FROM patients",
             _policy(allowed_objects=["patients"]),
             object_name="secrets",
+            allow_unshielded=True,
         )
 
         assert prep.allowed is False
 
     def test_a_query_with_no_from_clause_skips_the_object_check(self) -> None:
-        prep = prepare_sql_query("SELECT 1", _policy(allowed_objects=["patients"]))
+        prep = prepare_sql_query("SELECT 1", _policy(allowed_objects=["patients"]), allow_unshielded=True)
 
         assert prep.allowed is True
 
     def test_a_hidden_field_reference_is_denied_rather_than_narrowed(self) -> None:
         """An agent must learn its query was refused, not silently get less."""
-        prep = prepare_sql_query("SELECT id, ssn FROM patients", _policy(hidden_fields=["ssn"]))
+        prep = prepare_sql_query("SELECT id, ssn FROM patients", _policy(hidden_fields=["ssn"]), allow_unshielded=True)
 
         assert prep.allowed is False
         assert prep.denial_reason == "query references fields you do not have permission to access"
         assert prep.query == "SELECT id, ssn FROM patients"
 
     def test_a_denied_preparation_reports_no_unpushable_filters(self) -> None:
-        prep = prepare_sql_query("SELECT id FROM t", _policy(can_query=False))
+        prep = prepare_sql_query("SELECT id FROM t", _policy(can_query=False), allow_unshielded=True)
 
         assert prep.unpushable_filters == []
         assert prep.fully_pushed_down is True
 
     def test_an_unrewritable_query_reports_rewritten_false(self) -> None:
-        prep = prepare_sql_query("SELECT id FROM patients", _policy())
+        prep = prepare_sql_query("SELECT id FROM patients", _policy(), allow_unshielded=True)
 
         assert prep.allowed is True
         assert prep.rewritten is False
@@ -1510,7 +1514,7 @@ class TestPrepareSqlQuery:
 
     def test_unpushable_filters_are_reported_on_an_allowed_query(self) -> None:
         matches = RowFilter(field="dept", operator=FilterOperator.matches, value="hr|fin")
-        prep = prepare_sql_query("SELECT id FROM t", _policy(row_filters=[US_FILTER, matches]))
+        prep = prepare_sql_query("SELECT id FROM t", _policy(row_filters=[US_FILTER, matches]), allow_unshielded=True)
 
         assert prep.allowed is True
         assert prep.unpushable_filters == [matches]
@@ -1534,7 +1538,7 @@ class TestPrepareSqlQuery:
         from tolap_core.enforcement import apply_result_pipeline
 
         policy = _policy(row_filters=[US_FILTER])
-        prep = prepare_sql_query("SELECT id FROM patients", policy)
+        prep = prepare_sql_query("SELECT id FROM patients", policy, allow_unshielded=True)
 
         assert prep.allowed is True
         assert '"region" = \'US\'' in prep.query
@@ -1551,7 +1555,7 @@ class TestRewritingNeverReplacesThePipeline:
         matches = RowFilter(field="dept", operator=FilterOperator.matches, value="hr")
         policy = _policy(row_filters=[matches])
 
-        prep = prepare_sql_query("SELECT id, dept FROM t", policy)
+        prep = prepare_sql_query("SELECT id, dept FROM t", policy, allow_unshielded=True)
 
         # Nothing was pushed, so the database returns both rows...
         assert prep.unpushable_filters == [matches]
@@ -1564,7 +1568,7 @@ class TestRewritingNeverReplacesThePipeline:
         from tolap_core.enforcement import apply_result_pipeline
 
         policy = _policy(masked_fields=[MaskingRule(field="email", mask_type=MaskType.redact)])
-        prep = prepare_sql_query("SELECT id, email FROM t", policy)
+        prep = prepare_sql_query("SELECT id, email FROM t", policy, allow_unshielded=True)
 
         # The masked column survives the rewrite so there is something to mask.
         assert "email" in prep.query
@@ -1728,13 +1732,15 @@ class TestUnrecognizedDialectDeclinesEntirely:
             "SELECT ssn FROM patients",
             _policy(hidden_fields=["ssn"]),
             dialect="oracle",
+            allow_unshielded=True,
         )
 
         assert prep.allowed is False
 
     def test_prepare_reports_every_filter_and_is_not_fully_pushed_down(self) -> None:
         prep = prepare_sql_query(
-            "SELECT id FROM patients", _policy(row_filters=[US_FILTER]), dialect="oracle"
+            "SELECT id FROM patients", _policy(row_filters=[US_FILTER]), dialect="oracle",
+            allow_unshielded=True,
         )
 
         assert prep.allowed is True
@@ -1748,7 +1754,7 @@ class TestUnrecognizedDialectDeclinesEntirely:
         from tolap_core.enforcement import apply_result_pipeline
 
         policy = _policy(row_filters=[US_FILTER])
-        prep = prepare_sql_query("SELECT id, region FROM t", policy, dialect="oracle")
+        prep = prepare_sql_query("SELECT id, region FROM t", policy, dialect="oracle", allow_unshielded=True)
 
         rows = [
             {"id": 1, "region": "US"},

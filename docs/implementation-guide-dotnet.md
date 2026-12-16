@@ -259,6 +259,64 @@ service, `FromGrammar` means it was written from published documentation and no 
 accepted one. Treat `FromGrammar` as unproven — promoting two renderers out of that state
 exposed one fail-open each.
 
+### Shielding every table a query reads
+
+The pre-execution check refuses SQL constructs it recognises as unsafe. SQL has more
+constructs than any check can list. If you can supply each table's columns, pass them as
+`tableColumns`. Every table the query reads is then replaced by a subquery that holds only
+what the policy allows:
+
+- hidden and non-allowed columns are dropped;
+- masks are applied in SQL;
+- row filters are applied to the table's own rows.
+
+Nothing the query does with a table's name can reach a column the policy withholds:
+
+```csharp
+// From information_schema.columns, once per connection or schema change.
+var tableColumns = new Dictionary<string, IReadOnlyList<string>>
+{
+    ["patients"] = ["id", "full_name", "email", "ssn", "date_of_birth", "region", "status"],
+};
+
+var rows = await wrapper.ExecuteSqlWithEnforcementAsync(
+    context, args, sql, execute,
+    dialect: SqlDialect.Postgres,
+    tableColumns: tableColumns);
+```
+
+`prep.Shielded` is true when the query was shielded. A table missing from the map refuses the
+query rather than running it unshielded. A malformed map, or one combined with
+`PostOnly`, raises `ArgumentException`.
+
+The shield is in addition to the other checks. The pre-execution check still runs, and
+**the post pass is still mandatory**. Some masks are not written in SQL: `hash` (its salt
+never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
+a column a row filter compares. Those columns pass through and are listed in
+`prep.PostMaskedColumns` for the post pass to mask. 
+**It is the default.** Calling `PrepareSqlQuery` without a column map raises unless you also pass
+`allowUnshielded: true`, which states at the call site that the pre-execution check and the
+post-execution pass are the only protection. Passing both raises. `post_only`/`PostOnly`
+cannot shield -- it promises the query byte for byte -- so it needs the opt-out too, since
+it is exposed to the same leak class the shield closes. The error is raised rather than
+returned as a denial because it is a configuration mistake, not an unsafe query, and it is
+raised before any check runs.
+
+Before relying on it:
+
+- **A row filter on a hidden column returns zero rows.** The filter runs inside the subquery,
+  then the post pass finds the column absent and drops every row (fail-closed).
+- **Keep the column map current.** A column added after you read the schema is not
+  selected, and a dropped column fails the query at the database. Reload the map when the
+  schema changes.
+- **Mask lengths follow the engine's text form** for non-text columns.
+- **The locator refuses what it does not model**, rather than running it unshielded: CTEs,
+  set operations, subqueries outside `FROM`, `LATERAL`, `TABLESAMPLE`, set-returning
+  functions in `FROM`, and several statements.
+
+See the
+[canonical spec](canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
 ### A result shape the pipeline cannot inspect is denied
 
 Enforcement covers records, record lists and nested bodies. Anything else — a class instance or

@@ -25,7 +25,7 @@ const FIXTURE_PATH = path.resolve(
 );
 
 /** Asserted so that a dropped case fails the suite rather than shrinking it quietly. */
-const EXPECTED_CASE_COUNT = 431;
+const EXPECTED_CASE_COUNT = 453;
 
 interface MultiTableCase {
   name: string;
@@ -74,6 +74,7 @@ describe("prepareSqlQuery matches the multi-table SQL corpus", () => {
   it.each(CASES.map((c) => [c.name, c] as const))("%s", (_name, testCase) => {
     const prep = prepareSqlQuery(testCase.query, toEffectivePolicy(testCase.policy), {
       ...(testCase.objectName !== undefined ? { objectName: testCase.objectName } : {}),
+      allowUnshielded: true,
     });
     const actual: Record<string, unknown> = { allowed: prep.allowed };
     if ("reason" in testCase.expected) actual["reason"] = prep.denialReason;
