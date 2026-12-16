@@ -220,3 +220,13 @@ export {
   UNSUPPORTED_REASON_PREFIX,
   OBJECT_MISMATCH_REASON,
 } from "./sql-references.js";
+
+// The shield: with each table's columns supplied, prepareSqlQuery replaces every table a
+// query reads with a subquery holding only what the policy allows.
+export {
+  normalizeTableColumns,
+  shieldQuery,
+  SHIELD_REASON_PREFIX,
+  type ShieldResult,
+  type TableColumns,
+} from "./sql-shield.js";

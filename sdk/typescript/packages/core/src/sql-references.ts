@@ -289,6 +289,10 @@ class Tok {
     readonly kind: TokKind,
     // The word, the unquoted identifier, or the punctuation character.
     readonly text: string,
+    // Source offsets [pos, end). Not part of tokensKey: two lexings are the same when
+    // their tokens are, wherever those tokens sit.
+    readonly pos = -1,
+    readonly end = -1,
   ) {}
 
   get fold(): string {
@@ -416,20 +420,20 @@ function lex(sql: string, mode: Mode): Tok[] {
         toks.push(new Tok("string", ""));
       } else {
         const end = skipQuoted(sql, i, '"', false);
-        toks.push(new Tok("qident", identifier(unquote(sql.slice(i + 1, end - 1), '"'))));
+        toks.push(new Tok("qident", identifier(unquote(sql.slice(i + 1, end - 1), '"')), i, end));
         i = end;
       }
       continue;
     }
     if (ch === "`") {
       const end = skipQuoted(sql, i, "`", false);
-      toks.push(new Tok("qident", identifier(unquote(sql.slice(i + 1, end - 1), "`"))));
+      toks.push(new Tok("qident", identifier(unquote(sql.slice(i + 1, end - 1), "`")), i, end));
       i = end;
       continue;
     }
     if (ch === "[" && mode === "ansi") {
       const end = skipQuoted(sql, i, "]", false);
-      toks.push(new Tok("qident", identifier(unquote(sql.slice(i + 1, end - 1), "]"))));
+      toks.push(new Tok("qident", identifier(unquote(sql.slice(i + 1, end - 1), "]")), i, end));
       i = end;
       continue;
     }
@@ -473,7 +477,7 @@ function lex(sql: string, mode: Mode): Tok[] {
         if (UNICODE_SPACES.has(sql[j]!)) throw new Unsupported("non-ASCII whitespace");
         j += 1;
       }
-      toks.push(new Tok("word", identifier(sql.slice(i, j))));
+      toks.push(new Tok("word", identifier(sql.slice(i, j)), i, j));
       i = j;
       continue;
     }
@@ -482,7 +486,7 @@ function lex(sql: string, mode: Mode): Tok[] {
       i += 1;
       continue;
     }
-    toks.push(new Tok("punct", ch));
+    toks.push(new Tok("punct", ch, i, i + 1));
     i += 1;
   }
   return toks;
@@ -581,6 +585,22 @@ interface Ref {
   path: string[];
 }
 
+/**
+ * Where a base table is named in a query's FROM clause, by source offset.
+ *
+ * `start`/`end` delimit the table's name (every part of a qualified name), not its alias.
+ * `path` is the name ASCII-folded part by part, as {@link sameObject} takes it. `leaf` is
+ * the source text of the name's last part, quotes included, and `aliased` says whether an
+ * alias follows the name.
+ */
+export interface TableSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly path: readonly string[];
+  readonly leaf: string;
+  readonly aliased: boolean;
+}
+
 class Scope {
   readonly refs: Ref[] = [];
   readonly byName = new Map<string, Ref>();
@@ -612,13 +632,25 @@ class Analysis {
   // post-execution pipeline masks it.
   private plain = false;
   private readonly match: Map<number, number>;
+  // Without a policy the analysis is structural: it checks no table access or field rule,
+  // and it accepts the constructs refused only because of what they return -- whole-row
+  // references, column positions behind a star, column alias lists on a derived table --
+  // since none of them reads a table. Everything that could hide a table (a function, a
+  // subquery outside FROM, a CTE) is refused as before. It is how the base tables of a
+  // query are located (findBaseTables).
+  private readonly structural: boolean;
+  // Every base table named in a FROM clause, keyed by its first token so the re-parse of
+  // a derived table's FROM (see singleBaseTable) records it once.
+  readonly tables = new Map<number, TableSpan>();
 
   constructor(
     private readonly toks: Tok[],
-    private readonly policy: EffectivePolicy,
+    private readonly policy: EffectivePolicy | undefined,
     private readonly objectName: string | undefined,
+    private readonly sql = "",
   ) {
-    const rules = policy.objectRules?.fieldRules;
+    this.structural = policy === undefined;
+    const rules = policy?.objectRules?.fieldRules;
     this.hidden = [...(rules?.hiddenFields ?? [])];
     this.allowed = rules?.allowedFields;
     this.masked = (rules?.maskedFields ?? []).map((m) => m.field);
@@ -698,7 +730,7 @@ class Analysis {
       }
       // A query with no FROM still has its select list and clauses checked below:
       // SELECT pg_read_file('...') reads no table but is not harmless.
-      if (scope.refs.length > 0) {
+      if (scope.refs.length > 0 && this.policy !== undefined) {
         const ref = scope.refs[0]!;
         const access = validateAccess(ref.table ?? "", this.policy);
         if (!access.allowed) return access;
@@ -711,7 +743,7 @@ class Analysis {
     }
 
     for (const ref of scope.refs) {
-      if (!ref.derived && ref.table !== null) {
+      if (!ref.derived && ref.table !== null && this.policy !== undefined) {
         const access = validateAccess(ref.table, this.policy);
         if (!access.allowed) return access;
       }
@@ -770,7 +802,9 @@ class Analysis {
     for (const [a, b] of this.entries(start, end)) {
       let k = b;
       while (k > a && toks[k - 1]!.isWord("ASC", "DESC", "FIRST", "LAST", "NULLS")) k -= 1;
-      if (k - a === 1 && toks[a]!.kind === "number") throw new Unsupported(POSITION_CONSTRUCT);
+      if (k - a === 1 && toks[a]!.kind === "number" && !this.structural) {
+        throw new Unsupported(POSITION_CONSTRUCT);
+      }
     }
   }
 
@@ -939,12 +973,24 @@ class Analysis {
         throw new Unsupported("parenthesized join");
       }
       clause.derived.push([start + 1, close]);
-      const [alias, i] = this.parseAlias(close + 1, end);
+      const [alias, afterAlias] = this.parseAlias(close + 1, end);
+      let i = afterAlias;
       if (i < end && toks[i]!.isPunct("(")) {
         // A column alias list renames the derived table's outputs, so a hidden or masked
         // column comes back under a key the post-execution pipeline does not know:
         // (SELECT * FROM patients) d(a, b, c, x) returns ssn as x.
-        throw new Unsupported(COLUMN_ALIAS_CONSTRUCT);
+        if (!(this.structural && alias !== undefined)) {
+          throw new Unsupported(COLUMN_ALIAS_CONSTRUCT);
+        }
+        // A structural analysis only locates tables, and a list of names reads none: it
+        // is skipped, holding names and commas only.
+        const closeList = this.close(i);
+        let wellFormed = closeList > i + 1 && toks[closeList - 1]!.isIdent;
+        for (let k = i + 1; k < closeList && wellFormed; k++) {
+          wellFormed = (k - i) % 2 === 1 ? toks[k]!.isIdent : toks[k]!.isPunct(",");
+        }
+        if (!wellFormed) throw new Unsupported(COLUMN_ALIAS_CONSTRUCT);
+        i = closeList + 1;
       }
       const table = this.singleBaseTable(start + 1, close);
       clause.scope.add({
@@ -965,6 +1011,7 @@ class Analysis {
       i += 2;
     }
     if (i < end && toks[i]!.isPunct("(")) throw new Unsupported("table-valued function");
+    const nameEnd = parts[parts.length - 1]!.end;
     let alias: Tok | undefined;
     [alias, i] = this.parseAlias(i, end);
     if (i < end && toks[i]!.isPunct("(")) throw new Unsupported("column alias list");
@@ -984,6 +1031,15 @@ class Analysis {
       (p.kind === "qident" ? p.text.split(".") : [p.text]).map(asciiLower),
     );
     clause.scope.add({ table: leaf, names, derived: false, path });
+    if (!this.tables.has(start)) {
+      this.tables.set(start, {
+        start: tok.pos,
+        end: nameEnd,
+        path,
+        leaf: this.sql.slice(parts[parts.length - 1]!.pos, nameEnd),
+        aliased: alias !== undefined,
+      });
+    }
     return i;
   }
 
@@ -1161,10 +1217,15 @@ class Analysis {
         // (see checkSelectList). Anywhere else -- ROW(t.*), f(t.*),
         // (t.*)::text -- it is the row as one composite value, whose fields
         // the post-execution pipeline cannot see into.
-        throw new Unsupported(WHOLE_ROW_CONSTRUCT);
+        if (!this.structural) throw new Unsupported(WHOLE_ROW_CONSTRUCT);
+        i = j + 1;
+        continue;
       }
       if (scope.byName.has(parts.map((p) => p.fold).join("."))) {
-        throw new Unsupported(WHOLE_ROW_CONSTRUCT); // schema.table used as a value
+        if (!this.structural) throw new Unsupported(WHOLE_ROW_CONSTRUCT); // schema.table used as a value
+        ends.add(j);
+        i = j + 1;
+        continue;
       }
       const qualifier = parts
         .slice(0, -1)
@@ -1353,7 +1414,9 @@ class Analysis {
       // A table's name or alias used as a value is PostgreSQL's whole-row
       // reference: p, p::text, row_to_json(p). The row comes back as one value
       // under one key, so hidden and masked fields inside it would be returned.
-      throw new Unsupported(WHOLE_ROW_CONSTRUCT);
+      if (!this.structural) throw new Unsupported(WHOLE_ROW_CONSTRUCT);
+      ends.add(i);
+      return i + 1;
     }
     this.checkBare(tok.text, scope);
     if (!(tok.kind === "word" && PREFIX_OPERATORS.has(tok.upper))) ends.add(i);
@@ -1591,7 +1654,7 @@ function tokensKey(toks: Tok[]): string {
  * `public.patients`); names whose shared parts differ do not (`db1.patients` and
  * `db2.patients`).
  */
-function sameObject(objectName: string, path: string[]): boolean {
+export function sameObject(objectName: string, path: readonly string[]): boolean {
   const given = objectName.split(".").map(asciiLower);
   const k = Math.min(given.length, path.length);
   if (k === 0) return false;
@@ -1623,6 +1686,41 @@ function sameObject(objectName: string, path: string[]): boolean {
  * literals, identifiers with a non-ASCII character and identifiers that start with
  * a digit.
  */
+/**
+ * Every base table a query names, located by source offset.
+ *
+ * The query is parsed as {@link validateQueryReferences} parses it -- under every engine's
+ * lexical conventions, refusing every construct that check refuses except the ones that
+ * read no table -- but no policy is applied. The tables must come out the same under
+ * every convention: a table that one engine reads and another skips as a comment is a
+ * table whose rewrite could not be trusted, so the query is refused.
+ *
+ * Throws an `Error` with an {@link UNSUPPORTED_REASON_PREFIX} message when the query
+ * cannot be parsed or its tables differ between conventions.
+ */
+export function findBaseTables(query: string): TableSpan[] {
+  let found: TableSpan[] | undefined;
+  for (const mode of MODES) {
+    let analysis: Analysis;
+    try {
+      analysis = new Analysis(lex(query, mode), undefined, undefined, query);
+      analysis.run();
+    } catch (error) {
+      if (error instanceof Unsupported) {
+        throw new Error(UNSUPPORTED_REASON_PREFIX + error.construct);
+      }
+      throw error;
+    }
+    const tables = [...analysis.tables.values()].sort((a, b) => a.start - b.start);
+    if (found === undefined) {
+      found = tables;
+    } else if (JSON.stringify(tables) !== JSON.stringify(found)) {
+      throw new Error(UNSUPPORTED_REASON_PREFIX + "tables that differ between engines");
+    }
+  }
+  return found ?? [];
+}
+
 export function validateQueryReferences(
   query: string,
   policy: EffectivePolicy,

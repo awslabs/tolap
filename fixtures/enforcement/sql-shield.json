@@ -468,7 +468,13 @@
           ],
           "fieldRules": {
             "hiddenFields": [
-              "*"
+              "id",
+              "full_name",
+              "email",
+              "ssn",
+              "date_of_birth",
+              "region",
+              "status"
             ]
           }
         }
@@ -1394,7 +1400,7 @@
       "query": "SELECT 1 FROM patients",
       "expected": {
         "allowed": false,
-        "reason": "query references fields you do not have permission to access"
+        "reason": "query cannot be shielded: the policy leaves no column of patients visible"
       }
     },
     {

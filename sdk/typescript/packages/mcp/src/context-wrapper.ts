@@ -36,6 +36,8 @@ import {
   validateWrite,
   validateQueryReferences,
   SqlQueryRewriter,
+  normalizeTableColumns,
+  type TableColumns,
   SqlDialect,
   type AccessResult,
   type ActionCategoryMap,
@@ -189,6 +191,16 @@ export interface SqlQueryPreparation {
    * post-fetch filtering is not an acceptable fallback.
    */
   fullyPushedDown: boolean;
+  /**
+   * Whether every table the query reads was replaced by a shielding subquery. True only
+   * when `tableColumns` was supplied.
+   */
+  shielded: boolean;
+  /**
+   * The masked columns (`table.column`) a shielding subquery passes through unmasked,
+   * left to the pre-execution check and the post-execution pipeline.
+   */
+  postMaskedColumns: string[];
 }
 
 export class SecureContextToolWrapper {
@@ -614,6 +626,13 @@ export class SecureContextToolWrapper {
    * reports every filter in {@link SqlQueryPreparation.unpushableFilters}; the
    * pre-execution checks below still run either way, so declining to rewrite never
    * relaxes a denial.
+   *
+   * @param tableColumns
+   * Each table the query may read, mapped to its columns. Supplying it turns on the
+   * shield: every table is replaced by a subquery holding only the policy's visible
+   * columns, masked and row-filtered in SQL (see `prepareSqlQuery` in
+   * `@aws/tolap-core`). A query naming an unlisted table is refused. Throws for a
+   * malformed map.
    */
   prepareSqlQuery(
     context: SecurityContext,
@@ -621,7 +640,9 @@ export class SecureContextToolWrapper {
     sql: string,
     rewriter: SqlQueryRewriter = new SqlQueryRewriter(),
     dialect?: SqlDialect | string,
+    tableColumns?: TableColumns,
   ): SqlQueryPreparation {
+    const columns = tableColumns === undefined ? undefined : normalizeTableColumns(tableColumns);
     const denied = (reason: string): SqlQueryPreparation => ({
       allowed: false,
       denialReason: reason,
@@ -629,6 +650,8 @@ export class SecureContextToolWrapper {
       rewritten: false,
       unpushableFilters: [],
       fullyPushedDown: false,
+      shielded: false,
+      postMaskedColumns: [],
     });
 
     if (typeof sql !== "string" || sql.trim() === "") {
@@ -663,6 +686,20 @@ export class SecureContextToolWrapper {
       return denied("query references fields you do not have permission to access");
     }
 
+    if (columns !== undefined) {
+      const shielded = rewriter.shieldQuery(sql, policy, columns, dialect);
+      if (shielded.query === undefined) return denied(shielded.denialReason ?? "access denied");
+      return {
+        allowed: true,
+        query: shielded.query,
+        rewritten: true,
+        unpushableFilters: shielded.unpushableFilters,
+        fullyPushedDown: shielded.unpushableFilters.length === 0,
+        shielded: true,
+        postMaskedColumns: shielded.postMaskedColumns,
+      };
+    }
+
     const result = rewriter.rewriteQuery(sql, policy, dialect);
 
     return {
@@ -671,6 +708,8 @@ export class SecureContextToolWrapper {
       rewritten: result.rewritten,
       unpushableFilters: result.unpushableFilters,
       fullyPushedDown: result.unpushableFilters.length === 0,
+      shielded: false,
+      postMaskedColumns: [],
     };
   }
 
@@ -686,6 +725,10 @@ export class SecureContextToolWrapper {
    * @param dialect
    * The engine the callback will run `sql` against (connector spec §5.1). Omitted
    * selects the `rewriter`'s dialect, or `ansi`.
+   *
+   * @param tableColumns
+   * Each table the query may read, mapped to its columns; turns on the shield (see
+   * {@link prepareSqlQuery}).
    */
   async executeSqlWithEnforcement(
     context: SecurityContext,
@@ -696,8 +739,9 @@ export class SecureContextToolWrapper {
     ) => Promise<Array<Record<string, unknown>>> | Array<Record<string, unknown>>,
     rewriter?: SqlQueryRewriter,
     dialect?: SqlDialect | string,
+    tableColumns?: TableColumns,
   ): Promise<Array<Record<string, unknown>>> {
-    const prep = this.prepareSqlQuery(context, args, sql, rewriter, dialect);
+    const prep = this.prepareSqlQuery(context, args, sql, rewriter, dialect, tableColumns);
     if (!prep.allowed) {
       throw new Error(`Access denied: ${prep.denialReason}`);
     }

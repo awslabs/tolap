@@ -40,7 +40,8 @@ function matchesGlob(pattern: string, value: string): boolean {
   return globToRegex(pattern).test(value);
 }
 
-function matchesAnyGlob(patterns: string[], value: string): boolean {
+/** @internal Exported for the SQL shield's hiddenObjects check on a qualified name. */
+export function matchesAnyGlob(patterns: string[], value: string): boolean {
   return patterns.some((p) => matchesGlob(p, value));
 }
 
@@ -1276,7 +1277,8 @@ function objectQualifier(name: string): string | null {
  * objects. Used by row filters (issue #32) and by the allowedFields check
  * (issue #36).
  */
-function qualifiersConflict(fieldName: string, key: string): boolean {
+/** @internal Exported for the SQL shield. */
+export function qualifiersConflict(fieldName: string, key: string): boolean {
   const fieldQualifier = objectQualifier(fieldName);
   const keyQualifier = objectQualifier(key);
   return (
