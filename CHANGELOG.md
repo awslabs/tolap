@@ -15,6 +15,8 @@ here as a patch so that the security fixes reach existing 1.2.x installs through
 their manifests already accept; the break is a required argument with a one-word opt-out,
 and it fails loudly at the call site rather than silently changing behaviour.
 
+The schema stays at **v1.0**. No policy changes are needed.
+
 ### Security
 - The SQL pre-check refuses a whole-row reference written in PostgreSQL's attribute
   notation (`whole-row reference`). PostgreSQL reads `p.row_to_json` as `row_to_json(p)`,
