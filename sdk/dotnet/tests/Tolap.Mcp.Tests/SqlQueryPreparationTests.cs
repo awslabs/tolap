@@ -69,7 +69,8 @@ public class SqlQueryPreparationTests
             limits: new PolicyLimits(MaxResults: 50));
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id, region FROM patients");
+            Headers(), "db:pg:main", "SELECT id, region FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Rewritten.Should().BeTrue();
@@ -84,7 +85,8 @@ public class SqlQueryPreparationTests
         var wrapper = await McpWrapperAsync(canQuery: false);
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id FROM patients");
+            Headers(), "db:pg:main", "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("query permission denied");
@@ -98,7 +100,8 @@ public class SqlQueryPreparationTests
             objectRules: new ObjectRules(HiddenObjects: new[] { "audit_log" }));
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id FROM audit_log");
+            Headers(), "db:pg:main", "SELECT id FROM audit_log",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("object is hidden");
@@ -111,7 +114,8 @@ public class SqlQueryPreparationTests
             objectRules: new ObjectRules(AllowedObjects: new[] { "patients" }));
 
         var denied = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id FROM patients", objectName: "encounters");
+            Headers(), "db:pg:main", "SELECT id FROM patients", objectName: "encounters",
+            allowUnshielded: true);
 
         denied.Allowed.Should().BeFalse();
         denied.DenialReason.Should().Be("object not in allowed set");
@@ -125,7 +129,7 @@ public class SqlQueryPreparationTests
         var wrapper = await McpWrapperAsync(
             objectRules: new ObjectRules(AllowedObjects: new[] { "patients" }));
 
-        var prep = await wrapper.PrepareSqlQueryAsync(Headers(), "db:pg:main", "SELECT 1");
+        var prep = await wrapper.PrepareSqlQueryAsync(Headers(), "db:pg:main", "SELECT 1", allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
     }
@@ -137,7 +141,8 @@ public class SqlQueryPreparationTests
             objectRules: new ObjectRules(FieldRules: new FieldRules(HiddenFields: new[] { "ssn" })));
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id, ssn FROM patients");
+            Headers(), "db:pg:main", "SELECT id, ssn FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Contain("permission");
@@ -151,7 +156,7 @@ public class SqlQueryPreparationTests
     {
         var wrapper = await McpWrapperAsync();
 
-        var prep = await wrapper.PrepareSqlQueryAsync(Headers(), "db:pg:main", sql!);
+        var prep = await wrapper.PrepareSqlQueryAsync(Headers(), "db:pg:main", sql!, allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("query is empty");
@@ -168,7 +173,8 @@ public class SqlQueryPreparationTests
             mode: EnforcementMode.Permissive);
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id FROM audit_log");
+            Headers(), "db:pg:main", "SELECT id FROM audit_log",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.DenialReason.Should().StartWith("[permissive]");
@@ -183,7 +189,8 @@ public class SqlQueryPreparationTests
             RowFilters: new[] { new RowFilter("notes", FilterOperator.Matches, "public.*") }));
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "db:pg:main", "SELECT id, notes FROM patients");
+            Headers(), "db:pg:main", "SELECT id, notes FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.FullyPushedDown.Should().BeFalse();
@@ -218,7 +225,8 @@ public class SqlQueryPreparationTests
             SourceMapping: new Dictionary<string, string> { ["alias"] = "db:pg:main" }));
 
         var prep = await wrapper.PrepareSqlQueryAsync(
-            Headers(), "alias", "SELECT id, region FROM patients");
+            Headers(), "alias", "SELECT id, region FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Query.Should().Contain("\"region\" = 'us-east'");
@@ -233,7 +241,8 @@ public class SqlQueryPreparationTests
         var messages = new List<string>();
         var prep = await wrapper.PrepareSqlQueryAsync(
             Headers(), "db:pg:main", "SELECT id FROM patients",
-            rewriter: new SqlQueryRewriter(messages.Add));
+            rewriter: new SqlQueryRewriter(messages.Add),
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         messages.Should().NotBeEmpty("the supplied rewriter's diagnostics must be reachable");
@@ -274,7 +283,8 @@ public class SqlQueryPreparationTests
                     RowFilters: new[] { new RowFilter("region", FilterOperator.Equals, "us-east") }),
                 limits: new PolicyLimits(MaxResults: 50))),
             new PreExecuteArgs("pg-query"),
-            "SELECT id, region FROM patients");
+            "SELECT id, region FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Query.Should().Be(
@@ -292,7 +302,8 @@ public class SqlQueryPreparationTests
             SigningKey);
 
         var prep = ContextWrapper().PrepareSqlQuery(
-            expired, new PreExecuteArgs("pg-query"), "SELECT id FROM patients");
+            expired, new PreExecuteArgs("pg-query"), "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
     }
@@ -304,7 +315,8 @@ public class SqlQueryPreparationTests
         var tampered = signed with { UserId = "someone-else" };
 
         var prep = ContextWrapper().PrepareSqlQuery(
-            tampered, new PreExecuteArgs("pg-query"), "SELECT id FROM patients");
+            tampered, new PreExecuteArgs("pg-query"), "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("invalid signature");
@@ -317,7 +329,8 @@ public class SqlQueryPreparationTests
             new SecureContextWrapperOptions(SigningKey, AllowedTools: new[] { "approved" }));
 
         var prep = wrapper.PrepareSqlQuery(
-            Sign(ContextPolicy()), new PreExecuteArgs("pg-query"), "SELECT id FROM patients");
+            Sign(ContextPolicy()), new PreExecuteArgs("pg-query"), "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("tool not in allowed list");
@@ -329,7 +342,8 @@ public class SqlQueryPreparationTests
         var prep = ContextWrapper().PrepareSqlQuery(
             Sign(ContextPolicy(canQuery: false)),
             new PreExecuteArgs("pg-query"),
-            "SELECT id FROM patients");
+            "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("query not permitted");
@@ -341,7 +355,8 @@ public class SqlQueryPreparationTests
         var prep = ContextWrapper().PrepareSqlQuery(
             Sign(ContextPolicy(new ObjectRules(HiddenObjects: new[] { "audit_log" }))),
             new PreExecuteArgs("pg-query"),
-            "SELECT id FROM audit_log");
+            "SELECT id FROM audit_log",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("object is hidden");
@@ -353,7 +368,8 @@ public class SqlQueryPreparationTests
         var prep = ContextWrapper().PrepareSqlQuery(
             Sign(ContextPolicy(new ObjectRules(AllowedObjects: new[] { "patients" }))),
             new PreExecuteArgs("pg-query", ObjectName: "encounters"),
-            "SELECT id FROM patients");
+            "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("object not in allowed set");
@@ -366,7 +382,8 @@ public class SqlQueryPreparationTests
             Sign(ContextPolicy(new ObjectRules(
                 FieldRules: new FieldRules(HiddenFields: new[] { "ssn" })))),
             new PreExecuteArgs("pg-query"),
-            "SELECT id FROM patients WHERE ssn = '1'");
+            "SELECT id FROM patients WHERE ssn = '1'",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Contain("permission");
@@ -376,7 +393,8 @@ public class SqlQueryPreparationTests
     public void Context_DeniesAnEmptyQuery()
     {
         var prep = ContextWrapper().PrepareSqlQuery(
-            Sign(ContextPolicy()), new PreExecuteArgs("pg-query"), "");
+            Sign(ContextPolicy()), new PreExecuteArgs("pg-query"), "",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("query is empty");
@@ -390,7 +408,8 @@ public class SqlQueryPreparationTests
             SigningKey);
 
         var prep = ContextWrapper().PrepareSqlQuery(
-            empty, new PreExecuteArgs("pg-query"), "SELECT id FROM patients");
+            empty, new PreExecuteArgs("pg-query"), "SELECT id FROM patients",
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("no policy in context");
@@ -402,7 +421,8 @@ public class SqlQueryPreparationTests
         const string sql = "SELECT id FROM patients";
 
         var prep = ContextWrapper().PrepareSqlQuery(
-            Sign(ContextPolicy()), new PreExecuteArgs("pg-query"), sql);
+            Sign(ContextPolicy()), new PreExecuteArgs("pg-query"), sql,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Rewritten.Should().BeFalse();
@@ -420,7 +440,8 @@ public class SqlQueryPreparationTests
                 FieldRules: new FieldRules(HiddenFields: new[] { "ssn" })))),
             new PreExecuteArgs("pg-query"),
             "SELECT * FROM patients",
-            new SqlQueryRewriter(messages.Add));
+            new SqlQueryRewriter(messages.Add),
+            allowUnshielded: true);
 
         messages.Should().NotBeEmpty();
     }
@@ -457,7 +478,8 @@ public class SqlQueryPreparationTests
                     new Dictionary<string, object?>
                         { ["id"] = 2, ["email"] = "d@e.f", ["region"] = "eu-west" }
                 });
-            });
+            },
+            allowUnshielded: true);
 
         seen.Should().Be(
             "SELECT id, email, region FROM patients WHERE \"region\" = 'us-east' LIMIT 10");
@@ -483,7 +505,8 @@ public class SqlQueryPreparationTests
                 invoked = true;
                 return Task.FromResult<IReadOnlyList<Dictionary<string, object?>>>(
                     Array.Empty<Dictionary<string, object?>>());
-            });
+            },
+            allowUnshielded: true);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>()
             .WithMessage("*query not permitted*");
@@ -502,7 +525,8 @@ public class SqlQueryPreparationTests
             "SELECT * FROM patients",
             _ => Task.FromResult<IReadOnlyList<Dictionary<string, object?>>>(
                 Array.Empty<Dictionary<string, object?>>()),
-            new SqlQueryRewriter(messages.Add));
+            new SqlQueryRewriter(messages.Add),
+            allowUnshielded: true);
 
         messages.Should().NotBeEmpty();
     }
@@ -526,7 +550,8 @@ public class SqlQueryPreparationTests
             new PreExecuteArgs("mysql-query"),
             "SELECT id, region FROM patients",
             rewriter: null,
-            dialect: SqlDialect.MySql);
+            dialect: SqlDialect.MySql,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Query.Should().Be("SELECT id, region FROM patients WHERE `region` = 'us-east'");
@@ -540,7 +565,8 @@ public class SqlQueryPreparationTests
             new PreExecuteArgs("pg-query"),
             "SELECT id, region FROM patients",
             rewriter: null,
-            dialect: (SqlDialect)99);
+            dialect: (SqlDialect)99,
+            allowUnshielded: true);
 
         // Allowed, but nothing pushed down and every filter reported -- the post-execution
         // pass is left to enforce them, which it always was.
@@ -563,7 +589,8 @@ public class SqlQueryPreparationTests
             new PreExecuteArgs("pg-query"),
             "SELECT ssn FROM patients",
             rewriter: null,
-            dialect: (SqlDialect)99);
+            dialect: (SqlDialect)99,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeFalse();
     }
@@ -584,7 +611,8 @@ public class SqlQueryPreparationTests
                     new List<Dictionary<string, object?>>());
             },
             rewriter: null,
-            dialect: SqlDialect.MySql);
+            dialect: SqlDialect.MySql,
+            allowUnshielded: true);
 
         seen.Should().ContainSingle().Which.Should().Contain("`region`");
     }
@@ -596,7 +624,8 @@ public class SqlQueryPreparationTests
 
         var prep = await wrapper.PrepareSqlQueryAsync(
             Headers(), "db:pg:main", "SELECT id, region FROM patients",
-            objectName: null, rewriter: null, dialect: SqlDialect.MySql);
+            objectName: null, rewriter: null, dialect: SqlDialect.MySql,
+            allowUnshielded: true);
 
         prep.Query.Should().Be("SELECT id, region FROM patients WHERE `region` = 'us-east'");
     }
@@ -608,7 +637,8 @@ public class SqlQueryPreparationTests
 
         var prep = await wrapper.PrepareSqlQueryAsync(
             Headers(), "db:pg:main", "SELECT id, region FROM patients",
-            objectName: null, rewriter: null, dialect: (SqlDialect)99);
+            objectName: null, rewriter: null, dialect: (SqlDialect)99,
+            allowUnshielded: true);
 
         prep.Allowed.Should().BeTrue();
         prep.Rewritten.Should().BeFalse();

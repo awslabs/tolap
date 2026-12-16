@@ -74,6 +74,7 @@ describe("prepareSqlQuery matches the multi-table SQL corpus", () => {
   it.each(CASES.map((c) => [c.name, c] as const))("%s", (_name, testCase) => {
     const prep = prepareSqlQuery(testCase.query, toEffectivePolicy(testCase.policy), {
       ...(testCase.objectName !== undefined ? { objectName: testCase.objectName } : {}),
+      allowUnshielded: true,
     });
     const actual: Record<string, unknown> = { allowed: prep.allowed };
     if ("reason" in testCase.expected) actual["reason"] = prep.denialReason;

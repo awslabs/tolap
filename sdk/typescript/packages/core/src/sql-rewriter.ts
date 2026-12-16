@@ -63,6 +63,7 @@ import { fieldNameMatches, validateAccess } from "./enforcement.js";
 import { validateQueryReferences } from "./sql-references.js";
 import {
   normalizeTableColumns,
+  resolveTableColumns,
   SHIELD_REASON_PREFIX,
   shieldQuery,
   type ShieldResult,
@@ -1737,21 +1738,18 @@ export function prepareSqlQuery(
     mode?: SqlEnforcementMode | string;
     rewriter?: SqlQueryRewriter;
     tableColumns?: TableColumns;
+    allowUnshielded?: boolean;
   } = {},
 ): SqlQueryPreparation {
   // Resolved first so an unrecognized mode throws before any work, rather than
   // rewriting a query the caller asked not to be touched.
   const mode = resolveEnforcementMode(options.mode);
-  let columns: Map<string, string[]> | undefined;
-  if (options.tableColumns !== undefined) {
-    if (mode === SqlEnforcementMode.PostOnly) {
-      throw new Error(
-        "tableColumns shields the query by rewriting it, and PostOnly promises the query " +
-          "untouched; use RewriteAndPost",
-      );
-    }
-    columns = normalizeTableColumns(options.tableColumns);
-  }
+  // Before any check: an unshielded query is a decision the caller states, never one it
+  // reaches by leaving an option out.
+  const columns = resolveTableColumns(options.tableColumns, {
+    postOnly: mode === SqlEnforcementMode.PostOnly,
+    allowUnshielded: options.allowUnshielded === true,
+  });
   const rewriter = options.rewriter ?? new SqlQueryRewriter();
   const denied = (reason: string): SqlQueryPreparation => ({
     allowed: false,

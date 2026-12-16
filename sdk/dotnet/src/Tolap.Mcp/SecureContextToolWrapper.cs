@@ -528,14 +528,24 @@ public sealed class SecureContextToolWrapper
     /// <see cref="SqlQueryPreparation.UnpushableFilters"/>; the pre-execution checks still run
     /// either way, so declining to rewrite never relaxes a denial.
     /// </param>
-    /// <exception cref="ArgumentException"><paramref name="tableColumns"/> is malformed, or given with <see cref="SqlEnforcementMode.PostOnly"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="tableColumns"/> is malformed, given with
+    /// <see cref="SqlEnforcementMode.PostOnly"/>, given together with
+    /// <paramref name="allowUnshielded"/>, or omitted without it.
+    /// </exception>
     /// <param name="tableColumns">
     /// Each table the query may read, mapped to its columns (for example from
     /// <c>information_schema.columns</c>). Turns on the shield: every table the query reads is
     /// replaced by a subquery holding only the policy's visible columns, masks applied and row
     /// filters pushed inside, so no construct in the query can reach a hidden column (see
-    /// <see cref="SqlQueryShield"/>). A table the map does not list refuses the query. Null
-    /// keeps the plain rewrite.
+    /// <see cref="SqlQueryShield"/>). A table the map does not list refuses the query.
+    /// <b>Required</b> unless <paramref name="allowUnshielded"/> says otherwise.
+    /// </param>
+    /// <param name="allowUnshielded">
+    /// Accepts a query in which no table was shielded, stated at the call site rather than
+    /// reached by omission. Required when <paramref name="tableColumns"/> is not supplied,
+    /// including under <see cref="SqlEnforcementMode.PostOnly"/>, which cannot shield because
+    /// it promises the query untouched. Supplying both throws: they ask for opposite things.
     /// </param>
     public SqlQueryPreparation PrepareSqlQuery(
         SecurityContext context,
@@ -544,12 +554,16 @@ public sealed class SecureContextToolWrapper
         ISqlQueryRewriter? rewriter = null,
         SqlDialect? dialect = null,
         SqlEnforcementMode? mode = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null,
+        bool allowUnshielded = false)
     {
         // Resolved before any work so an out-of-range mode throws rather than rewriting a
         // query the caller asked not to be touched.
         var resolvedMode = SqlEnforcementModes.Resolve(mode);
-        var columns = SqlQueryPreparation.ResolveTableColumns(tableColumns, resolvedMode);
+        // Before any check: an unshielded query is a decision the caller states, never one
+        // it reaches by leaving an argument out.
+        var columns = SqlQueryPreparation.ResolveTableColumns(
+            tableColumns, resolvedMode, allowUnshielded);
         rewriter ??= new SqlQueryRewriter();
 
         if (string.IsNullOrWhiteSpace(sql))
@@ -642,7 +656,11 @@ public sealed class SecureContextToolWrapper
     /// <param name="mode">Whether the query is rewritten, or only checked.</param>
     /// <param name="tableColumns">
     /// Each table the query may read, mapped to its columns; turns on the shield (see
-    /// <see cref="PrepareSqlQuery"/>).
+    /// <see cref="PrepareSqlQuery"/>). Required unless <paramref name="allowUnshielded"/>.
+    /// </param>
+    /// <param name="allowUnshielded">
+    /// Accepts a query in which no table was shielded; required when
+    /// <paramref name="tableColumns"/> is not supplied.
     /// </param>
     public async Task<IReadOnlyList<Dictionary<string, object?>>> ExecuteSqlWithEnforcementAsync(
         SecurityContext context,
@@ -652,9 +670,11 @@ public sealed class SecureContextToolWrapper
         ISqlQueryRewriter? rewriter = null,
         SqlDialect? dialect = null,
         SqlEnforcementMode? mode = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null,
+        bool allowUnshielded = false)
     {
-        var prep = PrepareSqlQuery(context, args, sql, rewriter, dialect, mode, tableColumns);
+        var prep = PrepareSqlQuery(
+            context, args, sql, rewriter, dialect, mode, tableColumns, allowUnshielded);
         if (!prep.Allowed)
         {
             throw new UnauthorizedAccessException($"Access denied: {prep.DenialReason}");

@@ -161,9 +161,11 @@ public class SqlShieldTests
         IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns,
         SqlDialect? dialect = SqlDialect.Postgres,
         SqlEnforcementMode? mode = null,
-        ISqlQueryRewriter? rewriter = null)
+        ISqlQueryRewriter? rewriter = null,
+        bool allowUnshielded = false)
         => ContextWrapper().PrepareSqlQuery(
-            ContextFor(policy), new PreExecuteArgs("sql-query"), sql, rewriter, dialect, mode, tableColumns);
+            ContextFor(policy), new PreExecuteArgs("sql-query"), sql, rewriter, dialect, mode,
+            tableColumns, allowUnshielded);
 
     private static async Task<SecureMcpToolWrapper> McpWrapperFor(string policyName, EnforcementMode? enforcement = null)
     {
@@ -246,13 +248,59 @@ public class SqlShieldTests
     // -- shielding is never skipped -------------------------------------------------------
 
     [Fact]
-    public void WithoutTableColumns_NothingIsShielded()
+    public void TheShield_IsRequiredUnlessTheCallerOptsOut()
     {
-        var prep = PrepareInContext("SELECT * FROM patients", Policy("main"), tableColumns: null);
+        // The whole point of the default: an unshielded query is a decision stated at the
+        // call site, never one reached by leaving an argument out.
+        var run = () => PrepareInContext("SELECT * FROM patients", Policy("main"), tableColumns: null);
+        run.Should().Throw<ArgumentException>().WithMessage("tableColumns is required*");
+    }
+
+    [Fact]
+    public void AnExplicitOptOut_PreparesAnUnshieldedQuery()
+    {
+        var prep = PrepareInContext(
+            "SELECT * FROM patients", Policy("main"), tableColumns: null, allowUnshielded: true);
         prep.Allowed.Should().BeTrue();
         prep.Shielded.Should().BeFalse();
         prep.PostMaskedColumns.Should().BeEmpty();
         prep.Query.Should().NotContain("(SELECT");
+    }
+
+    [Fact]
+    public void AskingForBothAtOnce_Throws()
+    {
+        // Contradictory rather than redundant: one shields, the other accepts no shield.
+        var run = () => PrepareInContext(
+            "SELECT * FROM patients", Policy("main"), Columns(), allowUnshielded: true);
+        run.Should().Throw<ArgumentException>().WithMessage("*one or the other*");
+    }
+
+    [Fact]
+    public void PostOnly_CannotShield_SoItMustOptOutToo()
+    {
+        // PostOnly is exposed to the same leak class the shield closes, so it says so rather
+        // than inheriting the weaker guarantee silently.
+        var run = () => PrepareInContext(
+            "SELECT * FROM patients", Policy("main"), tableColumns: null,
+            mode: SqlEnforcementMode.PostOnly);
+        run.Should().Throw<ArgumentException>().WithMessage("*no table can be shielded*");
+
+        var prep = PrepareInContext(
+            "SELECT * FROM patients", Policy("main"), tableColumns: null,
+            mode: SqlEnforcementMode.PostOnly, allowUnshielded: true);
+        prep.Allowed.Should().BeTrue();
+        prep.Shielded.Should().BeFalse();
+        prep.Rewritten.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TheGate_AppliesToTheMcpWrapperToo()
+    {
+        var wrapper = await McpWrapperFor("main");
+        var run = () => wrapper.PrepareSqlQueryAsync(
+            s_headers, "db:corpus:sql-shield", "SELECT * FROM patients", dialect: SqlDialect.Postgres);
+        await run.Should().ThrowAsync<ArgumentException>().WithMessage("tableColumns is required*");
     }
 
     [Fact]

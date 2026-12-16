@@ -194,7 +194,7 @@ def _run_query(athena, ctx: dict, sql: str) -> list[dict]:
 
 
 def _prepared(sql: str, policy: EffectivePolicy):
-    return prepare_sql_query(sql, policy, dialect=SqlDialect.trino)
+    return prepare_sql_query(sql, policy, dialect=SqlDialect.trino, allow_unshielded=True)
 
 
 # ---------------------------------------------------------------------------

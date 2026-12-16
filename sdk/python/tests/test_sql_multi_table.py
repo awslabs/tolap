@@ -30,7 +30,13 @@ CASES: list[dict] = load_fixture(FIXTURE_PATH)["cases"]
 
 def _run(case: dict) -> dict:
     policy = deserialize_effective_policy(case["policy"])
-    prep = prepare_sql_query(case["query"], policy, object_name=case.get("objectName"))
+    prep = prepare_sql_query(
+        case["query"],
+        policy,
+        object_name=case.get("objectName"),
+        # This corpus covers the pre-execution reference check, which runs unshielded.
+        allow_unshielded=True,
+    )
     actual: dict = {"allowed": prep.allowed}
     if "reason" in case["expected"]:
         actual["reason"] = prep.denial_reason

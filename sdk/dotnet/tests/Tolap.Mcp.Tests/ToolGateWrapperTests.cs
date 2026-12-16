@@ -929,7 +929,8 @@ public class ToolGateWrapperTests
         var invoked = false;
         var act = () => Plain().ExecuteSqlWithEnforcementAsync(
             Signed(HiddenExport()), new PreExecuteArgs("export_segment_csv"), "SELECT id FROM patients",
-            _ => { invoked = true; return Task.FromResult<IReadOnlyList<Dictionary<string, object?>>>(new List<Dictionary<string, object?>>()); });
+            _ => { invoked = true; return Task.FromResult<IReadOnlyList<Dictionary<string, object?>>>(new List<Dictionary<string, object?>>()); },
+            allowUnshielded: true);
 
         (await act.Should().ThrowAsync<UnauthorizedAccessException>()).WithMessage("*tool is hidden*");
         invoked.Should().BeFalse();
@@ -939,7 +940,8 @@ public class ToolGateWrapperTests
     public void PrepareSqlQuery_RefusesAHiddenTool()
     {
         var prep = Plain().PrepareSqlQuery(
-            Signed(HiddenExport()), new PreExecuteArgs("export_segment_csv"), "SELECT id FROM patients");
+            Signed(HiddenExport()), new PreExecuteArgs("export_segment_csv"), "SELECT id FROM patients",
+            allowUnshielded: true);
         prep.Allowed.Should().BeFalse();
         prep.DenialReason.Should().Be("tool is hidden");
     }

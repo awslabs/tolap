@@ -54,19 +54,41 @@ public sealed record SqlQueryPreparation(
     // map with PostOnly (which promises the caller's query byte for byte), is a configuration
     // error rather than a query to refuse.
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>>? ResolveTableColumns(
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns, SqlEnforcementMode mode)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns,
+        SqlEnforcementMode mode,
+        bool allowUnshielded)
     {
-        if (tableColumns is null)
-        {
-            return null;
-        }
-        if (mode == SqlEnforcementMode.PostOnly)
+        var postOnly = mode == SqlEnforcementMode.PostOnly;
+        if (tableColumns is not null && allowUnshielded)
         {
             throw new ArgumentException(
-                "tableColumns shields the query, which PostOnly promises not to rewrite; pass one or the other",
+                "tableColumns shields the query and allowUnshielded accepts an unshielded one;"
+                + " pass one or the other",
                 nameof(tableColumns));
         }
-        return SqlQueryShield.NormalizeTableColumns(tableColumns);
+        if (tableColumns is not null)
+        {
+            if (postOnly)
+            {
+                throw new ArgumentException(
+                    "tableColumns shields the query by rewriting it, and PostOnly promises the"
+                    + " query untouched; use RewriteAndPost",
+                    nameof(tableColumns));
+            }
+            return SqlQueryShield.NormalizeTableColumns(tableColumns);
+        }
+        if (!allowUnshielded)
+        {
+            throw new ArgumentException(
+                postOnly
+                    ? "PostOnly runs your query untouched, so no table can be shielded; set"
+                      + " allowUnshielded: true to accept the pre-execution check alone"
+                    : "tableColumns is required so every table the query reads can be shielded;"
+                      + " pass the column map, or set allowUnshielded: true to accept the"
+                      + " pre-execution check alone",
+                nameof(tableColumns));
+        }
+        return null;
     }
 
     // The shielded query, or a refusal. A custom rewriter rewrites only the unshielded path:

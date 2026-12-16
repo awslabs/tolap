@@ -80,10 +80,67 @@ def test_shared_fixture(case: dict) -> None:
 # -- shielding is never skipped -------------------------------------------------------
 
 
-def test_without_table_columns_nothing_is_shielded() -> None:
-    prep = prepare_sql_query("SELECT * FROM patients", _policy(), dialect="postgres")
+def test_the_shield_is_required_unless_the_caller_opts_out() -> None:
+    # The whole point of the default: an unshielded query is a decision stated at the call
+    # site, never one reached by leaving an argument out.
+    with pytest.raises(ValueError, match="table_columns is required"):
+        prepare_sql_query("SELECT * FROM patients", _policy(), dialect="postgres")
+
+
+def test_an_explicit_opt_out_prepares_an_unshielded_query() -> None:
+    prep = prepare_sql_query(
+        "SELECT * FROM patients", _policy(), dialect="postgres", allow_unshielded=True
+    )
     assert prep.allowed and not prep.shielded
+    assert prep.post_masked_columns == []
     assert "(SELECT" not in prep.query
+
+
+def test_asking_for_both_at_once_raises() -> None:
+    # Contradictory rather than merely redundant: one shields, the other accepts no shield.
+    with pytest.raises(ValueError, match="one or the other"):
+        prepare_sql_query(
+            "SELECT * FROM patients",
+            _policy(),
+            dialect="postgres",
+            table_columns=COLUMNS,
+            allow_unshielded=True,
+        )
+
+
+def test_post_only_cannot_shield_so_it_must_opt_out_too() -> None:
+    # post_only is exposed to the same leak class the shield closes, so it says so rather
+    # than inheriting the weaker guarantee silently.
+    with pytest.raises(ValueError, match="no table can be shielded"):
+        prepare_sql_query(
+            "SELECT * FROM patients",
+            _policy(),
+            dialect="postgres",
+            mode=SqlEnforcementMode.post_only,
+        )
+    prep = prepare_sql_query(
+        "SELECT * FROM patients",
+        _policy(),
+        dialect="postgres",
+        mode=SqlEnforcementMode.post_only,
+        allow_unshielded=True,
+    )
+    assert prep.allowed and not prep.shielded and not prep.rewritten
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"mode": SqlEnforcementMode.post_only},
+        {"table_columns": COLUMNS, "allow_unshielded": True},
+    ],
+)
+def test_the_gate_raises_before_any_check_runs(kwargs) -> None:
+    # Even for a query every check would refuse: the configuration error comes first, so a
+    # caller cannot discover the requirement only on the queries that happen to be denied.
+    with pytest.raises(ValueError):
+        prepare_sql_query("SELECT ssn FROM diagnoses", _policy(), dialect="postgres", **kwargs)
 
 
 def test_post_only_with_table_columns_raises_before_any_check() -> None:

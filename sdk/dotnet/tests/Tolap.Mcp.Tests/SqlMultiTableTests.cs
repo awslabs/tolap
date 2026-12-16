@@ -95,7 +95,8 @@ public class SqlMultiTableTests
             .PrepareSqlQuery(
                 context,
                 new PreExecuteArgs("sql-query", ObjectName: ObjectNameOf(testCase)),
-                testCase.GetProperty("query").GetString()!);
+                testCase.GetProperty("query").GetString()!,
+            allowUnshielded: true);
 
         AssertMatches(testCase, prep.Allowed, prep.DenialReason);
     }
@@ -133,7 +134,8 @@ public class SqlMultiTableTests
 
         var prep = await wrapper.PrepareSqlQueryAsync(
             headers, "db:corpus:sql-multi-table", testCase.GetProperty("query").GetString()!,
-            objectName: ObjectNameOf(testCase));
+            objectName: ObjectNameOf(testCase),
+            allowUnshielded: true);
 
         AssertMatches(testCase, prep.Allowed, prep.DenialReason);
     }

@@ -153,6 +153,50 @@ export function normalizeTableColumns(tableColumns: TableColumns): Map<string, s
 }
 
 /**
+ * Settle the shield decision before any check runs, throwing when it is not made.
+ *
+ * Shielding is the default because the pre-execution check alone is a refusal list: it
+ * refuses the constructs it models, and every bypass reported so far was one it did not.
+ * An integrator therefore either supplies the column map or states, at the call site,
+ * that it accepts the weaker guarantee -- what it may not do is get the weaker guarantee
+ * by omission.
+ *
+ * @returns the normalized map, or undefined when the caller opted out.
+ * @throws if neither choice was made, both were made at once, or the map is malformed --
+ * each the caller's configuration error rather than a query to refuse.
+ */
+export function resolveTableColumns(
+  tableColumns: TableColumns | undefined,
+  options: { postOnly: boolean; allowUnshielded: boolean },
+): Map<string, string[]> | undefined {
+  if (tableColumns !== undefined && options.allowUnshielded) {
+    throw new Error(
+      "tableColumns shields the query and allowUnshielded accepts an unshielded one; " +
+        "pass one or the other",
+    );
+  }
+  if (tableColumns !== undefined) {
+    if (options.postOnly) {
+      throw new Error(
+        "tableColumns shields the query by rewriting it, and PostOnly promises the query " +
+          "untouched; use RewriteAndPost",
+      );
+    }
+    return normalizeTableColumns(tableColumns);
+  }
+  if (!options.allowUnshielded) {
+    throw new Error(
+      options.postOnly
+        ? "PostOnly runs your query untouched, so no table can be shielded; set " +
+          "allowUnshielded: true to accept the pre-execution check alone"
+        : "tableColumns is required so every table the query reads can be shielded; pass " +
+          "the column map, or set allowUnshielded: true to accept the pre-execution check alone",
+    );
+  }
+  return undefined;
+}
+
+/**
  * The column list for a table, by the most specific name that matches it; undefined when
  * none does or two equally specific names do.
  */

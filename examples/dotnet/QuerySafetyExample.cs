@@ -195,7 +195,10 @@ public static class QuerySafetyExample
         try
         {
             await Wrapper().ExecuteSqlWithEnforcementAsync(
-                context, new PreExecuteArgs("query_patients"), sql, Source);
+                context, new PreExecuteArgs("query_patients"), sql, Source,
+            // This example demonstrates the pre-execution checks and modes, so it runs
+            // unshielded; see the shield section of docs/implementation-guide-dotnet.md.
+            allowUnshielded: true);
         }
         catch (UnauthorizedAccessException denied)
         {

@@ -552,6 +552,7 @@ class SecureMcpToolWrapper:
         dialect: SqlDialect | str | None = None,
         mode: SqlEnforcementMode | str | None = None,
         table_columns: Mapping[str, Iterable[str]] | None = None,
+        allow_unshielded: bool = False,
     ) -> Any:
         """Run a SQL query under a policy, enforcing before and after execution.
 
@@ -609,6 +610,7 @@ class SecureMcpToolWrapper:
             dialect=dialect,
             mode=mode,
             table_columns=table_columns,
+            allow_unshielded=allow_unshielded,
         )
         if not prep.allowed:
             raise PermissionError(f"Access denied: {prep.denial_reason}")

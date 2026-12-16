@@ -36,7 +36,7 @@ import {
   validateWrite,
   validateQueryReferences,
   SqlQueryRewriter,
-  normalizeTableColumns,
+  resolveTableColumns,
   type TableColumns,
   SqlDialect,
   type AccessResult,
@@ -627,12 +627,18 @@ export class SecureContextToolWrapper {
    * pre-execution checks below still run either way, so declining to rewrite never
    * relaxes a denial.
    *
-   * @param tableColumns
-   * Each table the query may read, mapped to its columns. Supplying it turns on the
-   * shield: every table is replaced by a subquery holding only the policy's visible
-   * columns, masked and row-filtered in SQL (see `prepareSqlQuery` in
-   * `@aws/tolap-core`). A query naming an unlisted table is refused. Throws for a
-   * malformed map.
+   * @param shield
+   * How the query is shielded. `tableColumns` maps each table the query may read to its
+   * columns and turns the shield on: every table is replaced by a subquery holding only
+   * the policy's visible columns, masked and row-filtered in SQL (see `prepareSqlQuery`
+   * in `@aws/tolap-core`). A query naming an unlisted table is refused.
+   *
+   * **One of the two is required.** Omitting both throws rather than quietly preparing an
+   * unshielded query, because the pre-execution check alone is a refusal list: it refuses
+   * the constructs it models, and every bypass reported so far was one it did not. A
+   * caller that cannot supply the map passes `allowUnshielded: true`, stating at the call
+   * site that the pre-execution check and the post-execution pass are the only
+   * protection. Passing both throws: they ask for opposite things.
    */
   prepareSqlQuery(
     context: SecurityContext,
@@ -640,9 +646,14 @@ export class SecureContextToolWrapper {
     sql: string,
     rewriter: SqlQueryRewriter = new SqlQueryRewriter(),
     dialect?: SqlDialect | string,
-    tableColumns?: TableColumns,
+    shield: { tableColumns?: TableColumns; allowUnshielded?: boolean } = {},
   ): SqlQueryPreparation {
-    const columns = tableColumns === undefined ? undefined : normalizeTableColumns(tableColumns);
+    // Before any check: an unshielded query is a decision the caller states, never one
+    // it reaches by leaving an option out.
+    const columns = resolveTableColumns(shield.tableColumns, {
+      postOnly: false,
+      allowUnshielded: shield.allowUnshielded === true,
+    });
     const denied = (reason: string): SqlQueryPreparation => ({
       allowed: false,
       denialReason: reason,
@@ -726,9 +737,9 @@ export class SecureContextToolWrapper {
    * The engine the callback will run `sql` against (connector spec §5.1). Omitted
    * selects the `rewriter`'s dialect, or `ansi`.
    *
-   * @param tableColumns
-   * Each table the query may read, mapped to its columns; turns on the shield (see
-   * {@link prepareSqlQuery}).
+   * @param shield
+   * How the query is shielded; see {@link prepareSqlQuery}. One of `tableColumns` or
+   * `allowUnshielded` is required.
    */
   async executeSqlWithEnforcement(
     context: SecurityContext,
@@ -739,9 +750,9 @@ export class SecureContextToolWrapper {
     ) => Promise<Array<Record<string, unknown>>> | Array<Record<string, unknown>>,
     rewriter?: SqlQueryRewriter,
     dialect?: SqlDialect | string,
-    tableColumns?: TableColumns,
+    shield: { tableColumns?: TableColumns; allowUnshielded?: boolean } = {},
   ): Promise<Array<Record<string, unknown>>> {
-    const prep = this.prepareSqlQuery(context, args, sql, rewriter, dialect, tableColumns);
+    const prep = this.prepareSqlQuery(context, args, sql, rewriter, dialect, shield);
     if (!prep.allowed) {
       throw new Error(`Access denied: ${prep.denialReason}`);
     }

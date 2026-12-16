@@ -325,7 +325,8 @@ public class EnforcedResultTests
             context,
             new PreExecuteArgs("sql-query"),
             "SELECT id, region, p FROM patients",
-            _ => Task.FromResult(rows));
+            _ => Task.FromResult(rows),
+            allowUnshielded: true);
 
         ShouldMatch(
             output,
@@ -353,7 +354,8 @@ public class EnforcedResultTests
             context,
             new PreExecuteArgs("sql-query"),
             "SELECT id, region, p FROM patients",
-            _ => Task.FromResult(rows));
+            _ => Task.FromResult(rows),
+            allowUnshielded: true);
 
         output.Should().BeEmpty();
     }

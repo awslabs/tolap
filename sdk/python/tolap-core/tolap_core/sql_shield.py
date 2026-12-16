@@ -102,6 +102,52 @@ class ShieldResult:
         return cls(query=None, denial_reason=SHIELD_REASON_PREFIX + reason)
 
 
+def resolve_table_columns(
+    table_columns: Mapping[str, Iterable[str]] | None,
+    *,
+    post_only: bool,
+    allow_unshielded: bool,
+) -> dict[str, list[str]] | None:
+    """Settle the shield decision before any check runs, raising when it is not made.
+
+    Shielding is the default because the pre-execution check alone is a refusal list:
+    it refuses the constructs it models, and every bypass reported so far was one it
+    did not. An integrator therefore either supplies the column map or states, at the
+    call site, that it accepts the weaker guarantee -- what it may not do is get the
+    weaker guarantee by omission.
+
+    Returns the normalized map, or ``None`` when the caller opted out.
+
+    :raises ValueError: neither choice was made, both were made at once, or the map is
+        malformed. Each is the caller's configuration error rather than a query to
+        refuse, so it raises instead of failing every query with the same reason.
+    """
+    if table_columns is not None and allow_unshielded:
+        raise ValueError(
+            "table_columns shields the query and allow_unshielded accepts an unshielded "
+            "one; pass one or the other"
+        )
+    if table_columns is not None:
+        if post_only:
+            raise ValueError(
+                "table_columns shields the query by rewriting it, and post_only promises "
+                "the query untouched; use rewrite_and_post"
+            )
+        return normalize_table_columns(table_columns)
+    if not allow_unshielded:
+        if post_only:
+            raise ValueError(
+                "post_only runs your query untouched, so no table can be shielded; set "
+                "allow_unshielded=True to accept the pre-execution check alone"
+            )
+        raise ValueError(
+            "table_columns is required so every table the query reads can be shielded; "
+            "pass the column map, or set allow_unshielded=True to accept the "
+            "pre-execution check alone"
+        )
+    return None
+
+
 def normalize_table_columns(
     table_columns: Mapping[str, Iterable[str]],
 ) -> dict[str, list[str]]:

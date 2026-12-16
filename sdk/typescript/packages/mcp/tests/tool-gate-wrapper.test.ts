@@ -749,6 +749,9 @@ describe("the gate holds on every execution path of the context wrapper", () => 
       signed(HIDDEN_EXPORT),
       { toolName: "export_segment_csv" },
       "SELECT name FROM patients",
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     expect(prep.allowed).toBe(false);
     expect(prep.denialReason).toBe("tool is hidden");

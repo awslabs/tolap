@@ -1735,6 +1735,7 @@ def prepare_sql_query(
     dialect: SqlDialect | str | None = None,
     mode: SqlEnforcementMode | str | None = None,
     table_columns: Mapping[str, Iterable[str]] | None = None,
+    allow_unshielded: bool = False,
 ) -> SqlQueryPreparation:
     """Run the pre-execution checks and rewrite a query for execution.
 
@@ -1790,6 +1791,16 @@ def prepare_sql_query(
     :attr:`SqlEnforcementMode.rewrite_and_post` and a recognized dialect, and raises
     ``ValueError`` for ``post_only`` (which promises the query untouched) or a
     malformed map.
+
+    **It is required.** Omitting it raises ``ValueError`` rather than quietly
+    preparing an unshielded query, because the pre-execution check alone is a refusal
+    list: it refuses the constructs it models, and every bypass reported so far was a
+    construct it did not. An integrator that cannot supply the map -- an unsupported
+    dialect, a statement the locator does not model, a schema it cannot read -- passes
+    ``allow_unshielded=True`` instead, which states at the call site that the
+    pre-execution check and the post-execution pass are the only protection. Both
+    together, or neither, raises. ``post_only`` cannot shield, so it requires
+    ``allow_unshielded=True`` too.
     """
     # Imported here rather than at module scope: enforcement imports nothing from
     # this module, and keeping the dependency one-directional at import time avoids
@@ -1800,16 +1811,15 @@ def prepare_sql_query(
     # Resolved before anything else so an unrecognized mode raises rather than
     # silently rewriting a query the caller asked not to be touched.
     resolved_mode = _coerce_mode(mode)
-    columns = None
-    if table_columns is not None:
-        from tolap_core.sql_shield import normalize_table_columns
+    from tolap_core.sql_shield import resolve_table_columns
 
-        if resolved_mode is SqlEnforcementMode.post_only:
-            raise ValueError(
-                "table_columns shields the query by rewriting it, and post_only promises "
-                "the query untouched; use rewrite_and_post"
-            )
-        columns = normalize_table_columns(table_columns)
+    # Before any check: an unshielded query is a decision the caller states, never one
+    # it reaches by leaving an argument out.
+    columns = resolve_table_columns(
+        table_columns,
+        post_only=resolved_mode is SqlEnforcementMode.post_only,
+        allow_unshielded=allow_unshielded,
+    )
 
     if not query or not query.strip():
         return SqlQueryPreparation.denied("query is empty", query)

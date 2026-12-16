@@ -111,13 +111,50 @@ describe("shared SQL shield fixture", () => {
 });
 
 describe("shielding is never skipped", () => {
-  it("leaves the query alone without tableColumns", () => {
+  it("is required unless the caller opts out", () => {
+    // The whole point of the default: an unshielded query is a decision stated at the
+    // call site, never one reached by leaving an option out.
+    expect(() =>
+      prepareSqlQuery("SELECT * FROM patients", policyNamed("main"), { dialect: "postgres" }),
+    ).toThrow(/tableColumns is required/);
+  });
+
+  it("prepares an unshielded query for an explicit opt-out", () => {
     const prep = prepareSqlQuery("SELECT * FROM patients", policyNamed("main"), {
       dialect: "postgres",
+      allowUnshielded: true,
     });
     expect(prep.allowed).toBe(true);
     expect(prep.shielded).toBe(false);
+    expect(prep.postMaskedColumns).toEqual([]);
     expect(prep.query).not.toContain("(SELECT");
+  });
+
+  it("throws when asked for both at once", () => {
+    // Contradictory rather than redundant: one shields, the other accepts no shield.
+    expect(() =>
+      prepareSqlQuery("SELECT * FROM patients", policyNamed("main"), {
+        dialect: "postgres",
+        tableColumns: FIXTURE.tableColumns,
+        allowUnshielded: true,
+      }),
+    ).toThrow(/one or the other/);
+  });
+
+  it("makes PostOnly opt out too, since it cannot shield", () => {
+    expect(() =>
+      prepareSqlQuery("SELECT * FROM patients", policyNamed("main"), {
+        dialect: "postgres",
+        mode: "postOnly",
+      }),
+    ).toThrow(/no table can be shielded/);
+    const prep = prepareSqlQuery("SELECT * FROM patients", policyNamed("main"), {
+      dialect: "postgres",
+      mode: "postOnly",
+      allowUnshielded: true,
+    });
+    expect(prep.allowed).toBe(true);
+    expect(prep.rewritten).toBe(false);
   });
 
   it("throws for PostOnly before any check runs", () => {
@@ -128,6 +165,21 @@ describe("shielding is never skipped", () => {
         tableColumns: FIXTURE.tableColumns,
       }),
     ).toThrow(/PostOnly/);
+  });
+
+  it.each([
+    ["neither", {}],
+    ["PostOnly alone", { mode: "postOnly" }],
+    ["both at once", { tableColumns: FIXTURE.tableColumns, allowUnshielded: true }],
+  ])("throws for %s before any check runs", (_label, extra) => {
+    // Even for a query every check would refuse: the configuration error comes first, so
+    // the requirement is not discovered only on the queries that happen to be denied.
+    expect(() =>
+      prepareSqlQuery("SELECT ssn FROM diagnoses", policyNamed("main"), {
+        dialect: "postgres",
+        ...(extra as object),
+      }),
+    ).toThrow();
   });
 
   it.each([

@@ -209,7 +209,17 @@ export async function runQuery(context: SecurityContext, sql: string): Promise<Q
     return JOIN_ROWS.map((row) => ({ ...row }));
   };
   try {
-    await wrapper().executeSqlWithEnforcement(context, { toolName: "query_patients" }, sql, source);
+    // This example demonstrates the pre-execution checks, so it runs unshielded; see the
+    // shield section of docs/implementation-guide-typescript.md.
+    await wrapper().executeSqlWithEnforcement(
+      context,
+      { toolName: "query_patients" },
+      sql,
+      source,
+      undefined,
+      undefined,
+      { allowUnshielded: true },
+    );
   } catch (denied) {
     const message = (denied as Error).message.replace(/^Access denied: /, "");
     return { reason: message, reached: reached.length > 0 };

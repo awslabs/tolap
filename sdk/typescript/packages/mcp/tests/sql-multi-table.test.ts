@@ -75,6 +75,9 @@ describe("SecureContextToolWrapper.prepareSqlQuery matches the multi-table SQL c
         ...(testCase.objectName !== undefined ? { objectName: testCase.objectName } : {}),
       },
       testCase.query,
+      undefined,
+      undefined,
+      { allowUnshielded: true },
     );
     const actual: Record<string, unknown> = { allowed: prep.allowed };
     if ("reason" in testCase.expected) actual["reason"] = prep.denialReason;

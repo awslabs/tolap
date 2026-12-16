@@ -107,7 +107,10 @@ def fake_database(query: str) -> list[dict[str, Any]]:
 def run(context: SecurityContext, wrapper: SecureMcpToolWrapper, mode: SqlEnforcementMode):
     """Prepare in `mode`, execute, enforce. Returns (sql_sent, rows_from_db, final_rows)."""
     prep = prepare_sql_query(
-        QUERY, context.effective_policy, dialect=SqlDialect.postgres, mode=mode
+        QUERY, context.effective_policy, dialect=SqlDialect.postgres, mode=mode,
+        # This example demonstrates the pre-execution checks and modes, so it runs
+        # unshielded; see the shield section of docs/implementation-guide-python.md.
+        allow_unshielded=True,
     )
     if not prep.allowed:
         raise PermissionError(prep.denial_reason)
@@ -152,7 +155,7 @@ def main() -> None:
     if rewritten == post_only:
         print("Both modes returned the SAME rows, as they must.")
         print("The mode changed how much data the database produced -- "
-              f"{len(fake_database(prepare_sql_query(QUERY, context.effective_policy, dialect=SqlDialect.postgres).query))}"
+              f"{len(fake_database(prepare_sql_query(QUERY, context.effective_policy, dialect=SqlDialect.postgres, allow_unshielded=True).query))}"
               f" rows versus {len(FAKE_ROWS)} -- and nothing about what the caller may see.")
     else:  # pragma: no cover - a failure here is a defect, not an example outcome
         raise SystemExit(

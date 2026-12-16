@@ -225,6 +225,7 @@ export {
 // query reads with a subquery holding only what the policy allows.
 export {
   normalizeTableColumns,
+  resolveTableColumns,
   shieldQuery,
   SHIELD_REASON_PREFIX,
   type ShieldResult,

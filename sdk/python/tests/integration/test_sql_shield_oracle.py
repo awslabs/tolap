@@ -207,7 +207,7 @@ def _canonical(rows) -> list[str]:
 def _assert_parity(dialect: SqlDialect, execute) -> None:
     for query in PARITY_QUERIES:
         shielded = prepare_sql_query(query, POLICY, dialect=dialect, table_columns=TABLE_COLUMNS)
-        post_only = prepare_sql_query(query, POLICY, dialect=dialect, mode=SqlEnforcementMode.post_only)
+        post_only = prepare_sql_query(query, POLICY, dialect=dialect, mode=SqlEnforcementMode.post_only, allow_unshielded=True)
         assert shielded.allowed and post_only.allowed, query
         if "LIMIT" in query:
             # A limit over filtered rows and a limit before filtering pick different rows;
@@ -305,3 +305,6 @@ def test_the_corpus_has_controls_for_each_engine() -> None:
 
 def test_the_corpus_size_is_pinned() -> None:
     assert len(CORPUS["cases"]) == 87
+    # The leak corpus is borrowed, not owned, by this suite -- pinned here too so a case
+    # dropped from it fails the shield suite rather than quietly shrinking its coverage.
+    assert len(LEAK_CORPUS["cases"]) == 69
