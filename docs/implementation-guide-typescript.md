@@ -258,6 +258,43 @@ service, `FromGrammar` means it was written from published documentation and no 
 accepted one. Treat `FromGrammar` as unproven -- promoting two renderers out of that state
 exposed one fail-open each.
 
+### Shielding every table a query reads
+
+The pre-execution check refuses SQL constructs it recognises as unsafe. SQL has more
+constructs than any check can list. If you can supply each table's columns, pass them as
+`tableColumns`. Every table the query reads is then replaced by a subquery that holds only
+what the policy allows:
+
+- hidden and non-allowed columns are dropped;
+- masks are applied in SQL;
+- row filters are applied to the table's own rows.
+
+Nothing the query does with a table's name can reach a column the policy withholds:
+
+```typescript
+const { rows: cols } = await pg.query(
+  `SELECT table_name, column_name FROM information_schema.columns
+   WHERE table_schema = 'public' ORDER BY ordinal_position`,
+);
+const tableColumns = new Map<string, string[]>();
+for (const { table_name, column_name } of cols) {
+  tableColumns.set(table_name, [...(tableColumns.get(table_name) ?? []), column_name]);
+}
+
+const prep = prepareSqlQuery(sql, policy, { dialect: SqlDialect.Postgres, tableColumns });
+```
+
+`prep.shielded` is true when the query was shielded. A table missing from the map refuses the
+query rather than running it unshielded. A malformed map, or one combined with
+`PostOnly`, raises an error.
+
+The shield is in addition to the other checks. The pre-execution check still runs, and
+**the post pass is still mandatory**. Some masks are not written in SQL: `hash` (its salt
+never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
+a column a row filter compares. Those columns pass through and are listed in
+`prep.postMaskedColumns` for the post pass to mask. See the
+[canonical spec](canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
 ### A result shape the pipeline cannot inspect is denied
 
 Enforcement covers records, record arrays and nested bodies. Anything else -- a class instance or

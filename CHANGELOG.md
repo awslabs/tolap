@@ -13,6 +13,24 @@ All notable changes to TOLAP are documented in this file. The format follows
   (`(SELECT email FROM patients) AS d(contact)`) came back under a key the post-execution
   pipeline did not recognise, in clear text. Present in 1.2.1 and earlier. Applies to all
   three SDKs. A column alias list on a base table was already refused.
+- A column shield closes the class of SQL pre-check bypasses rather than one construct at a
+  time. Pass each table's columns (`table_columns` / `tableColumns`, for example from
+  `information_schema.columns`) to `prepare_sql_query`, `execute_sql_with_enforcement` or
+  the .NET wrappers' `PrepareSqlQuery`. Every table the query reads is then replaced by a
+  subquery holding only the policy's visible columns, with masks applied in SQL and row
+  filters applied inside it. Whole-row references, aliases and column alias lists then
+  reach only shielded columns. A table missing from the map is refused, not run
+  unshielded. The pre-check and the post-execution pass still run. Verified against live
+  PostgreSQL and MySQL with the pre-check bypassed, on 87 shield attack queries plus the
+  60 leak-oracle queries. Opt-in. See
+  [the spec](docs/canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
+### Added
+- `SqlQueryPreparation.shielded` / `Shielded` and `post_masked_columns` /
+  `postMaskedColumns` / `PostMaskedColumns`, and `find_base_tables` / `findBaseTables` /
+  `SqlQueryReferences.FindBaseTables`, which locates every base table a query reads.
+- `fixtures/enforcement/sql-shield.json` (77 cases, shared by all three SDKs) and
+  `fixtures/enforcement/sql-shield-oracle.json` (87 live-database attack queries).
 
 ## 1.2.1 — 2026-12-07
 

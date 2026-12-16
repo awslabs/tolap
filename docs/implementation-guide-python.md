@@ -385,6 +385,46 @@ There is no rewrite-only mode. Masking has no SQL form, and `contains` / `starts
 and rows the policy excludes. See
 [`examples/python/enforcement_mode_example.py`](../examples/python/enforcement_mode_example.py).
 
+### Shielding every table a query reads
+
+The pre-execution check refuses SQL constructs it recognises as unsafe. SQL has more
+constructs than any check can list. If you can supply each table's columns, pass them as
+`table_columns`. Every table the query reads is then replaced by a subquery that holds only
+what the policy allows:
+
+- hidden and non-allowed columns are dropped;
+- masks are applied in SQL;
+- row filters are applied to the table's own rows.
+
+Nothing the query does with a table's name can reach a column the policy withholds:
+
+```python
+cursor.execute(
+    "SELECT table_name, column_name FROM information_schema.columns"
+    " WHERE table_schema = 'public' ORDER BY ordinal_position"
+)
+table_columns: dict[str, list[str]] = {}
+for table, column in cursor.fetchall():
+    table_columns.setdefault(table, []).append(column)
+
+rows = wrapper.execute_sql_with_enforcement(
+    context, sql, execute,
+    dialect=SqlDialect.postgres,
+    table_columns=table_columns,
+)
+```
+
+`prep.shielded` is true when the query was shielded. A table missing from the map refuses the
+query rather than running it unshielded. A malformed map, or one combined with
+`post_only`, raises ValueError.
+
+The shield is in addition to the other checks. The pre-execution check still runs, and
+**the post pass is still mandatory**. Some masks are not written in SQL: `hash` (its salt
+never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
+a column a row filter compares. Those columns pass through and are listed in
+`prep.post_masked_columns` for the post pass to mask. See the
+[canonical spec](canonical-enforcement-spec.md#the-column-shield-tablecolumns).
+
 ## Step 4: Use the Secure Tool Factory
 
 The SDK ships the factory: `SecureToolFactory` in `tolap_mcp`. It is the composition

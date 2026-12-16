@@ -462,6 +462,86 @@ rewriter MUST refuse to push a value containing a backslash or control character
 MUST validate identifiers against a conservative pattern rather than merely quoting
 them.
 
+### The column shield (`tableColumns`)
+
+Every bypass of the SQL pre-check reported so far (whole-row references, functions that read
+tables by name, masked columns under an alias, derived-table column alias lists) was a
+construct the check did not yet model. The pre-check refuses what it recognises. It cannot
+recognise everything a SQL engine accepts. The **column shield** closes that class at the
+source. It is opt-in, and it is turned on by giving the preparation step the column list of
+every table the caller may read:
+
+```sql
+SELECT email AS contact FROM patients p
+-- becomes
+SELECT email AS contact
+FROM (SELECT "id", "full_name", REPEAT('*', CHAR_LENGTH(CAST("email" AS TEXT))) AS "email"
+      FROM patients WHERE ("region" = 'us-east')) p
+```
+
+Each base table the query names is replaced in place by a derived table that:
+
+1. selects only the columns the policy leaves visible: no `hiddenFields`, and nothing
+   outside `allowedFields` (matched as `table.column`);
+2. applies each `maskedFields` rule in SQL, using the most restrictive rule that matches the
+   qualified or bare name. A mask's SQL form MUST return exactly what §6 returns for the
+   column's text form, NULL included, so that masking again in the post pass changes nothing;
+3. applies the row filters that concern the table (unqualified, or qualified with its name)
+   to the table's own rows, inside the subquery;
+4. keeps the caller's alias, or is aliased by the table's own name when it had none.
+
+The outer query is otherwise left as written. Its select list and `WHERE` are not rewritten,
+because the subqueries already restrict each table, but its limit is still clamped. Whatever
+the outer query does with a table's name (`p::text`, `to_json(p)`, `p.row_to_json`, a column
+alias list, a position behind a star), it now reads only the shielded columns.
+
+**The shield adds to the other checks and replaces none of them.** The pre-execution check
+still runs first and still refuses what it refuses. The table and function allow-lists are
+still what stop a query reading an unlisted table or calling `pg_read_file`. The
+post-execution pass is still mandatory.
+
+**Masks without an exact SQL form are not written in SQL.** The column passes through the
+subquery unmasked and is reported in `postMaskedColumns`; the pre-check and the post pass
+enforce it as before. This applies to:
+
+- `hash`: its salt (§13.2) MUST NOT be written into a statement;
+- any dialect other than `postgres` and `mysql`;
+- a mask character that is not a single character, is a quote, or has no safe literal;
+- a show count that is not an integer;
+- a masked column that a row filter compares. The filter MUST see the raw value, as it does
+  in §4, where filtering precedes masking.
+
+**Fail closed.** The query is refused, never run unshielded, with a reason starting
+`query cannot be shielded: `, when:
+
+- a table it names has no column list, or matches two equally specific keys;
+- a column contains the dialect's quote character;
+- its tables cannot be located identically under the ANSI, MySQL and PostgreSQL lexical
+  rules (for example `/*! ... */` or a backslash in a literal);
+- it uses a construct the locator does not model (CTEs, set operations, subqueries outside
+  `FROM`, `LATERAL`, `TABLESAMPLE`, set-returning functions in `FROM`, more than one
+  statement);
+- the policy leaves no column of a table visible;
+- the dialect is not recognised;
+- the rewritten text, when located again, reads any table at an offset other than the
+  shielded ones.
+
+A malformed column map, or a map supplied together with `PostOnly` (which promises the query
+byte for byte), is a configuration error and MUST raise rather than refuse.
+
+Known consequences:
+
+- A row filter on a hidden column is applied inside the subquery, but the post pass then
+  finds the column absent and drops every row (§7).
+- The length a mask preserves on a non-text column is that of the engine's text form.
+- The TypeScript and .NET SDKs count lengths in UTF-16 code units, as their §6 masks do.
+
+Conformance: `fixtures/enforcement/sql-shield.json` pins the exact shielded text in all
+three SDKs. `fixtures/enforcement/sql-shield-oracle.json`, together with the 60 queries in
+`sql-leak-oracle.json`, is run against live PostgreSQL and MySQL **with the pre-check
+bypassed**. The raw rows MUST hold no hidden value, no masked value in clear, and no row the
+filter excludes.
+
 ### Single records
 
 A tool returning one record MUST run the identical pipeline. Previously the
