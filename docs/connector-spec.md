@@ -414,6 +414,13 @@ caller may see. `postOnly` skips the rewrite, not the pre-execution checks, and 
 every row filter as unpushed since none reached the source. There is no third value that
 skips the post pass; see enforcement spec §4.
 
+Because `postOnly` returns the query byte for byte, it cannot shield the tables the query
+reads, so it is exposed to the same construct-coverage limit the shield closes
+([enforcement spec §4](canonical-enforcement-spec.md#the-column-shield-tablecolumns)).
+Selecting it therefore MUST require the caller to pass the shield opt-out
+(`allow_unshielded`/`allowUnshielded`) explicitly, as preparing any query without a column
+map does.
+
 ### Write path
 
 - `readOnly` MUST block mutating **statements**, not merely mutating HTTP methods. A tool
