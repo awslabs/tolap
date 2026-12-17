@@ -354,7 +354,7 @@ sequenceDiagram
 
 ### What TOLAP Guarantees
 
-1. **No unauthorized data exposure** -- The agent cannot receive data the user is not authorized to see, because the tool does not return it. A result shape the pipeline cannot walk is denied rather than passed through (spec §5).
+1. **No unauthorized data exposure** -- The agent cannot receive data the user is not authorized to see, because the tool does not return it. A result shape the pipeline cannot walk is denied rather than passed through (spec §5). For SQL sources this holds through the **column shield**, which withholds columns in the statement itself; without a column map it rests on the pre-execution check's construct coverage instead (see "Does Not Guarantee" #8).
 2. **No policy bypass through the wrapper** -- Enforcement runs inside the tool, so an agent cannot route around it. This holds only as far as you wire it: a tool that reaches a data source *without* a secure wrapper is outside the boundary and TOLAP cannot know about it. "The only path" is a property of your integration, not of the SDK.
 3. **Tamper-proof context** -- The Security Context is cryptographically signed over the whole envelope, including its expiry and `jti`. Modification is detectable.
 4. **Time-bounded access** -- Security Context expiry prevents indefinite access from a single policy resolution, and expiry is inside the signature so it cannot be extended.
@@ -370,6 +370,7 @@ sequenceDiagram
 5. **Single-use contexts, unless you ask for them** -- A signed context is replayable until it expires. Pass a `ReplayGuard` to the deserializer to make it single-use; without one, expiry is the only bound (spec §13.1).
 6. **Confidentiality from `hash` masking, unless salted** -- Unsalted it is a pseudonym, brute-forceable for low-entropy values. Configure a `hashSalt`, or use `redact`/`null` (spec §13.2).
 7. **Asymmetric signing** -- HMAC only, so every verifier holds a key that can also sign. Selecting `ed25519` fails loudly rather than downgrading silently.
+8. **Complete SQL construct coverage, unless you shield** -- The SQL pre-execution check is a *refusal list*: it refuses the constructs it models and passes the rest to the post-execution pipeline, which masks and strips by output key. A construct that renames a protected value, wraps it in an expression, or packs a whole row into one value therefore returns it in clear text, and seven such constructs were reported and fixed across 1.2.1 and 1.2.2 (threat model §6.1). Supply each table's columns (`table_columns`/`tableColumns`) and the shield removes this dependency: the database only ever sees subqueries holding permitted columns. The shield is the default; skipping it requires a named `allow_unshielded`/`allowUnshielded`, and on that path a function a deployment defines over a table's composite type stays unmodelled (spec §13).
 
 ## Deployment Patterns: Centralized Policy Store
 

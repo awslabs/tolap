@@ -1,5 +1,14 @@
 # TOLAP SDK — Threat Model
 
+> **Revision 2026-12-16.** This revision adds **I7**, the SQL pre-execution check's
+> construct coverage: the check is a *refusal list*, so a construct it does not model is not
+> refused, and seven such constructs were reported and fixed across 1.2.1 and 1.2.2 (§6.1).
+> The **column shield** (1.2.2) is the structural mitigation — it withholds columns in the
+> SQL itself rather than refusing the statements that would expose them — and it is now the
+> default, with a named opt-out. I1's mitigation is amended accordingly: for SQL sources the
+> post-execution pipeline alone was never sufficient, because a construct can move a
+> protected value to a key the pipeline does not recognise.
+>
 > **Revision 2026-09-28.** This revision adds **R-9** (version skew on `objectRules.toolRules`:
 > upgrade the wrappers before authoring tool rules), which is operational and stays open.
 >
@@ -137,12 +146,13 @@ Severity uses the qualitative scale L / M / H / Critical. "Status" is one of: **
 
 | #   | Threat                                                                                                                                                                                                                    | Affected        | Severity     | Mitigation                                                                                                                                                      | Status                                                                                                                                     |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| I1  | **The core threat TOLAP exists to stop:** agent receives unauthorized columns/rows/fields.                                                                                                                                | TB5, A1         | **Critical** | Post-execution pipeline: row filters → tag filters → masking → limit, applied before results return. `validateAccess`/`validateFieldAccess` gate pre-execution. | **Mitigated** (this is the product). Depends on correct integrator wiring (I4).                                                            |
+| I1  | **The core threat TOLAP exists to stop:** agent receives unauthorized columns/rows/fields.                                                                                                                                | TB5, A1         | **Critical** | Post-execution pipeline: row filters → tag filters → masking → limit, applied before results return. `validateAccess`/`validateFieldAccess` gate pre-execution. For SQL sources the pipeline masks and strips **by output key**, so it is not sufficient alone — see I7. | **Mitigated** (this is the product). Depends on correct integrator wiring (I4) and, for SQL, on I7.                                        |
 | I2  | Weak masking gives false assurance — an unsalted `hash` of a low-entropy value (SSN, DOB, small enums) is recoverable by brute force / rainbow table.                                                                      | A1              | H            | An optional deployment-secret `hashSalt` makes `hash` a keyed HMAC (spec §13.2), defeating rainbow tables while keeping the cross-service join key. Unsalted remains the default so existing pseudonyms survive an upgrade. | **Mitigated when salted / documented otherwise.** Set `hashSalt`, or use `redact`/`null` when the value must not be derivable at all. See §4 R-2 (closed).      |
 | I3  | Denial reasons / error messages leak schema or data existence (e.g. "object is hidden" reveals the object exists).                                                                                                        | Enforcement     | L            | Reasons are coarse strings, but "hidden" vs "not in allowed set" is distinguishable.                                                                            | **Partial** — acceptable; note as low residual.                                                                                            |
 | I4  | Enforcement silently no-ops on an unhandled result shape — a tool returning a nested DTO, stream or scalar returns **unfiltered**.                                                                                        | TB5, A1         | **H**        | An unenforceable shape is **denied**, not passed through (spec §5). Pass-through requires the named `allowUnenforceableShapes` opt-in, which logs every time it lets a result through.                     | **Mitigated** (fails closed; opt-out is explicit and logged).                                                                              |
 | I5  | Permissive enforcement mode returns `Allowed=true` on a denial. If shipped to prod by mistake, all enforcement is off.                                                                                                    | Enforcement, A1 | H            | .NET's `EnforcementMode.Permissive` is opt-in and warns at construction and at the point of impact. Python ships no such mode at all, pinned by a test.        | **Partial (by design)** — staged-rollout only; every opt-out is named and warns.                                                            |
 | I6  | HMAC secret key logged, committed, or embedded.                                                                                                                                                                           | A2              | H            | SDK takes the key as a parameter; never logs it. Secret grep of the repo is clean.                                                                              | **Mitigated in SDK / Integrator responsibility** for key storage (use a secrets manager/KMS).                                              |
+| I7  | **SQL construct outside the pre-execution check's refusal list returns withheld columns.** The post pass masks and strips by output key, so any construct that renames a protected value, wraps it in an expression, or packs a whole row into one value returns it in clear text. | TB5, A1         | **Critical** | Two layers. The pre-check refuses the constructs it models (whole-row references in both function-call and attribute notation, unlisted functions, masked columns outside a plain select-list entry, positions behind a star, derived-table column alias lists, no-`FROM` queries). The **column shield** removes the dependency: each table the query reads is replaced by a subquery holding only permitted columns, with masks in SQL and row filters applied inside. It is the default; omitting the column map requires a named `allow_unshielded`/`allowUnshielded`. | **Mitigated under the shield; refusal-list-only on the opt-out path.** Seven constructs were reported and fixed (§6.1). A deployment-defined function over a table's composite type remains unmodelled on the opt-out path. |
 
 ### D — Denial of service
 
@@ -203,9 +213,11 @@ output, commit-pinned, plus live-service test transcripts under `security/aws/` 
 
 ## 6. Defects found and fixed since revision 1
 
-Recorded here because each one refines the threat model: all four were **fail-opens** — a control
-that appeared to be applied while enforcing nothing — and three were invisible to unit tests because
-the service *accepted* the malformed request.
+Recorded here because each one refines the threat model. F-1..F-4 were **fail-opens** — a control
+that appeared to be applied while enforcing nothing — and three of those were invisible to unit tests
+because the service *accepted* the malformed request. F-5..F-11 (§6.1) failed differently and are
+tabled separately: the control ran and reported success, but covered fewer constructs than its
+guarantee implied.
 
 | ID | Defect | How it failed open | Detection |
 | --- | --- | --- | --- |
@@ -214,7 +226,7 @@ the service *accepted* the malformed request.
 | F-3 | `kb` Vertex AI Search emitted invalid multi-argument `NOT ANY()` | Discovery Engine negates only single-argument `ANY()`, so a multi-tag denylist produced an expression the service would reject or misapply. | Documentation audit of the remaining `fromGrammar` renderers, prompted by F-2. |
 | F-4 | .NET `ValidateAccess` ignored `canQuery` | A fail-open on the broadest permission in the model. One signed policy granted different access per language — the property this SDK exists to guarantee. | Found by **porting** the Athena suite to .NET; invisible from inside any single SDK. |
 
-### What this changes about the threat model
+### What F-1..F-4 change about the threat model
 
 - **T (Tampering) / E (Elevation):** the highest-risk defects in practice were not attacks on the
   signed envelope — that held throughout — but **enforcement logic that silently did nothing**. The
@@ -233,3 +245,51 @@ the service *accepted* the malformed request.
 Current state: `bedrock`, `opensearch`, `elasticsearch` and `pgvector` are `verified`;
 `azureAiSearch` and `vertexAiSearch` remain `fromGrammar` (both require paid subscriptions to
 verify). Evidence: `security/aws/`, `security/databases/`.
+
+### 6.1 The SQL pre-execution check: a refusal list, and the shield
+
+A second group, distinct from F-1..F-4: these did not fail open through a control that
+did nothing, but through a control whose **coverage was narrower than its guarantee**. The
+SQL pre-execution check refuses the constructs it models; anything it does not model it
+passes to the post-execution pipeline, which masks and strips **by output key**. Any
+construct that moves a protected value to a key the pipeline does not recognise therefore
+returns it in clear text, with every control reporting success.
+
+| ID | Construct | What came back | Fixed in |
+| --- | --- | --- | --- |
+| F-5 | Whole-row reference: a table's name or alias used as a value (`p::text`, `row_to_json(p)`, `(p).ssn`, `ROW(p.*)`) | The entire row as one value under one key — the pipeline cannot read into it | 1.2.1 |
+| F-6 | Functions that read data the check cannot see (`query_to_xml('SELECT ssn FROM patients', …)`, `table_to_xml`, `pg_read_file`) | Hidden columns, and server-side file reads | 1.2.1 |
+| F-7 | A query with no `FROM` skipped the reference check entirely | `SELECT pg_read_file('/etc/passwd')` was allowed | 1.2.1 |
+| F-8 | `maskedFields` enforced only by output key (`email AS contact`, `lower(email)`, `json_build_object('e', email)`, `string_agg(email, ',')`) | Raw values of masked columns | 1.2.1 |
+| F-9 | Column position behind a star (`SELECT * … ORDER BY 4`) | Ordering by a hidden column | 1.2.1 |
+| F-10 | Column alias list on a derived table (`(SELECT * FROM patients) d(a, b, c, x)`) | A hidden column under a renamed key | 1.2.2 |
+| F-11 | Whole-row reference in PostgreSQL's attribute notation (`p.row_to_json`, equivalent to `row_to_json(p)`) | The entire row as one JSON value; the function-call spelling was already refused | 1.2.2 |
+
+**What this changes about the threat model.** A refusal list is not a boundary. Each fix
+above closed one construct while the class stayed open, and the interval between reports
+measured the reporter's ingenuity, not the control's coverage — so the status of any
+construct-by-construct control should be read as *"refuses what it models"*, never as
+*"prevents the class"*.
+
+The **column shield** (1.2.2) changes the shape of the control rather than extending the
+list. Given each table's columns, every table the query reads is replaced by a subquery
+holding only the columns the policy permits, with masks written into the SQL and row
+filters applied inside it on raw values. What the query then does with the table's name
+reaches only permitted columns, so the construct no longer has to be anticipated. The
+remaining dependency is the column map, and the failure modes are closed ones: an unmapped
+table, an unknown dialect, or a construct the table locator does not model refuses the
+query rather than running it unshielded.
+
+Two residual risks are worth stating:
+
+- **The shield is the default, but the opt-out keeps the old guarantee.** A caller passing
+  `allow_unshielded`/`allowUnshielded` is back to a refusal list, including for the one
+  construct still unmodelled there: a function a deployment defines over a table's
+  composite type, reached as `p.my_row_func`. Built-in row-returning names are refused by
+  name; a deployment's own cannot be.
+- **Verification is now adversarial rather than exemplary.** 156 attack queries across two
+  corpora run against live PostgreSQL and MySQL **with the pre-execution check switched
+  off**, which tests the shield rather than the refusal list, and the shield's exact SQL is
+  pinned for all 146 case/dialect pairs so TypeScript and .NET are held to the text the
+  live runs verified. F-4's lesson applies here too: a control that holds in one SDK tells
+  you nothing about the other two.

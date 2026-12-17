@@ -388,8 +388,9 @@ and rows the policy excludes. See
 ### Shielding every table a query reads
 
 The pre-execution check refuses SQL constructs it recognises as unsafe. SQL has more
-constructs than any check can list. If you can supply each table's columns, pass them as
-`table_columns`. Every table the query reads is then replaced by a subquery that holds only
+constructs than any check can list, and each bypass reported so far was one it did not yet
+model. So supplying each table's columns as `table_columns` is the default, not an
+optimization. Every table the query reads is then replaced by a subquery that holds only
 what the policy allows:
 
 - hidden and non-allowed columns are dropped;
@@ -422,10 +423,11 @@ The shield is in addition to the other checks. The pre-execution check still run
 **the post pass is still mandatory**. Some masks are not written in SQL: `hash` (its salt
 never enters a statement), masks on dialects other than PostgreSQL and MySQL, and masks on
 a column a row filter compares. Those columns pass through and are listed in
-`prep.post_masked_columns` for the post pass to mask. 
-**It is the default.** Calling `prepare_sql_query` without a column map raises unless you also pass
-`allow_unshielded=True`, which states at the call site that the pre-execution check and the
-post-execution pass are the only protection. Passing both raises. `post_only`/`PostOnly`
+`prep.post_masked_columns` for the post pass to mask.
+
+**Shielding is the default.** Calling `prepare_sql_query` without a column map raises unless you
+also pass `allow_unshielded=True`, which states at the call site that the pre-execution check and the
+post-execution pass are the only protection. Passing both raises. `post_only`
 cannot shield -- it promises the query byte for byte -- so it needs the opt-out too, since
 it is exposed to the same leak class the shield closes. The error is raised rather than
 returned as a denial because it is a configuration mistake, not an unsafe query, and it is
