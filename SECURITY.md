@@ -5,13 +5,26 @@
 If you discover a security issue in the TOLAP SDK, please report it privately.
 **Do not open a public issue for security vulnerabilities.**
 
-- Contact the maintainers directly (see repository owners) or file a
-  confidential security ticket through your organization's standard process.
-- Include: affected package(s) and language(s), version/commit, a description
-  of the issue, and a proof-of-concept or reproduction steps if available.
+Report it through the **AWS Vulnerability Reporting** process, which is the
+route that reaches this project's maintainers with tracking and researcher
+credit attached:
 
-We will acknowledge receipt, investigate, and coordinate a fix and disclosure
-timeline with the reporter.
+- <https://aws.amazon.com/security/vulnerability-reporting/>, or email
+  **aws-security@amazon.com**. Reports submitted through the AWS Vulnerability
+  Disclosure Program on HackerOne reach the same place.
+- Include: affected language(s) and SDK(s), the version or commit you tested,
+  a description of the issue, and a proof-of-concept or reproduction steps if
+  available. State the SQL dialect and whether the column shield was enabled
+  when the finding involves the SQL path, since both change which code runs.
+
+AWS Security acknowledges receipt, routes the report to the maintainers, and
+coordinates the fix and disclosure timeline with you. Where a report warrants a
+CVE, that is issued through the Amazon CNA and a GitHub Security Advisory is
+published on this repository.
+
+Reporting through AWS rather than to a maintainer directly is deliberate: it
+means a report does not depend on one person being available, and it is how
+previously reported issues in this project were handled.
 
 ## Enforcement guarantees
 
