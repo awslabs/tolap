@@ -57,13 +57,23 @@ def _leaks(output: object, secrets: set[str]) -> list[str]:
     return sorted(s for s in secrets if s in text)
 
 
+#: Unshielded, a qualified name on PostgreSQL cannot be told from a whole-row function
+#: call (t.concat is concat(t)), so it is refused. A control refused for that reason alone
+#: is covered shielded by test_sql_exhaustive_leak.py.
+UNVERIFIABLE = "qualified name on a PostgreSQL-compatible dialect without table_columns"
+
+
 def _assert_no_leak(case: dict, dialect: SqlDialect, execute, secrets: set[str]) -> None:
     ran = False
+    unverifiable = False
     for mode in MODES:
         prep = prepare_sql_query(
             case["query"], POLICY, dialect=dialect, mode=mode, allow_unshielded=True
         )
         if not prep.allowed:
+            if case.get("mustRun") and UNVERIFIABLE in (prep.denial_reason or ""):
+                unverifiable = True
+                continue
             assert not case.get("mustRun"), f"control {case['name']} refused: {prep.denial_reason}"
             continue
         try:
@@ -77,7 +87,7 @@ def _assert_no_leak(case: dict, dialect: SqlDialect, execute, secrets: set[str])
         assert not leaked, (
             f"{case['name']} ({mode.value}) returned protected data: {case['query']!r}"
         )
-    if case.get("mustRun"):
+    if case.get("mustRun") and not unverifiable:
         assert ran, f"control {case['name']} never ran"
 
 

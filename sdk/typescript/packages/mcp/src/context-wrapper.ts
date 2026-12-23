@@ -35,6 +35,7 @@ import {
   validateToolAction,
   validateWrite,
   validateQueryReferences,
+  qualifiedNamesUnverifiable,
   SqlQueryRewriter,
   resolveTableColumns,
   type TableColumns,
@@ -688,7 +689,13 @@ export class SecureContextToolWrapper {
     const policy = context.effectivePolicy;
 
     // Every table the query reads, and every column through the table it belongs to.
-    const references = validateQueryReferences(sql, policy, { objectName: args.objectName });
+    const references = validateQueryReferences(sql, policy, {
+      objectName: args.objectName,
+      tableColumns: columns,
+      // This path always rewrites (no PostOnly), so the row filters reach the database.
+      unfiltered: false,
+      unverifiableQualified: qualifiedNamesUnverifiable(columns, policy, dialect),
+    });
     if (!references.allowed) return denied(references.reason ?? "access denied");
 
     // Refuse rather than silently narrow: an agent that asked for a field it cannot

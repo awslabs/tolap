@@ -1,5 +1,14 @@
 # TOLAP SDK — Threat Model
 
+> **Revision 2026-12-23.** The column shield's attribute-notation guard becomes an
+> allow-list: with the column map, `t.name` is accepted only when `name` is a column of `t`,
+> so a function reached by attribute notation — built in or the deployment's own — no
+> longer has to be named (F-12, F-13). Without the map, a qualified name on a
+> PostgreSQL-compatible dialect under field rules is refused (F-14). Post-only enforcement
+> refuses a forged row-filter column and a join under an unapplied row filter (F-15).
+> Verification moves from hand-written corpora to an exhaustive, catalog-generated corpus
+> run identically by all three SDKs (§6.1).
+>
 > **Revision 2026-12-16.** This revision adds **I7**, the SQL pre-execution check's
 > construct coverage: the check is a *refusal list*, so a construct it does not model is not
 > refused, and seven such constructs were reported and fixed across 1.2.1 and 1.2.2 (§6.1).
@@ -264,6 +273,10 @@ returns it in clear text, with every control reporting success.
 | F-9 | Column position behind a star (`SELECT * … ORDER BY 4`) | Ordering by a hidden column | 1.2.1 |
 | F-10 | Column alias list on a derived table (`(SELECT * FROM patients) d(a, b, c, x)`) | A hidden column under a renamed key | 1.2.2 |
 | F-11 | Whole-row reference in PostgreSQL's attribute notation (`p.row_to_json`, equivalent to `row_to_json(p)`) | The entire row as one JSON value; the function-call spelling was already refused | 1.2.2 |
+| F-12 | Attribute notation over a shielded row for a column the shield cannot mask in SQL (`t.concat`, `t.record_out`, `t.json_build_array` with a `hash` mask) | The hash-masked column in clear: the shield passes it through for the post-execution pipeline, which masks by key | 1.2.3 |
+| F-13 | The same notation when the dialect is omitted or not the engine's (`ansi`, `trino` against PostgreSQL) | Every masked column in clear: no mask is written into SQL for those dialects | 1.2.3 |
+| F-14 | Attribute notation under `allow_unshielded` / post-only, including a deployment's own row function (`p.my_row_func`) | Every hidden and masked column | 1.2.3 |
+| F-15 | Post-only: a forged row-filter column (`'open' AS region`) or a self-join pairing one row's filter column with another's values | Rows the row filter excludes | 1.2.3 |
 
 **What this changes about the threat model.** A refusal list is not a boundary. Each fix
 above closed one construct while the class stayed open, and the interval between reports
@@ -282,12 +295,20 @@ query rather than running it unshielded.
 
 Two residual risks are worth stating:
 
-- **The shield is the default, but the opt-out keeps the old guarantee.** A caller passing
-  `allow_unshielded`/`allowUnshielded` is back to a refusal list, including for the one
-  construct still unmodelled there: a function a deployment defines over a table's
-  composite type, reached as `p.my_row_func`. Built-in row-returning names are refused by
-  name; a deployment's own cannot be.
-- **Verification is now adversarial rather than exemplary.** 156 attack queries across two
+- **The shield is the default; the opt-out is narrower than it was.** With the column map, a
+  qualified name must be a column of its table (F-12, F-13). Without it — `allow_unshielded`
+  or post-only — a qualified name on a PostgreSQL-compatible dialect under field rules is
+  refused outright, because whether `p.x` is a column or a function over the whole row
+  cannot be known (F-14). Joins on that path therefore need the column map.
+- **Verification is exhaustive rather than exemplary.** Since 1.2.3 the attack queries are
+  generated from each engine's own catalog (`pg_proc`, `mysql.help_topic`) and crossed with
+  every protected column, mask type, policy spelling, enforcement mode and dialect setting
+  — about 80,000 probes — and the Python, TypeScript and .NET SDKs each run all of them
+  against live PostgreSQL 16/17 and MySQL 8.4/9.6. CI fails on any leak, and separately when
+  the three SDKs make a different decision on any probe
+  (`fixtures/sql-exhaustive-leak/`, `tools/sql-leak-parity.py`). The hand-written corpora
+  below remain.
+- **Verification was adversarial rather than exemplary (1.2.2).** 156 attack queries across two
   corpora run against live PostgreSQL and MySQL **with the pre-execution check switched
   off**, which tests the shield rather than the refusal list, and the shield's exact SQL is
   pinned for all 146 case/dialect pairs so TypeScript and .NET are held to the text the

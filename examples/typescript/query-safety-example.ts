@@ -91,6 +91,16 @@ export const QUERIES: Query[] = [
 ];
 
 /**
+ * Each table's columns, as a deployment would read them from information_schema.columns. The
+ * SQL path shields every table with them, and a qualified name must be one of them.
+ */
+export const TABLE_COLUMNS: Record<string, string[]> = {
+  patients: ["id", "name", "email", "region", "ssn"],
+  encounters: ["id", "patient_id", "code", "name", "region"],
+  billing_internal: ["patient_id", "amount"],
+};
+
+/**
  * Section 2. What the join returns, keyed by object. Each row carries two `region` columns and
  * two `name` columns, one per table, so a rule that ignores the qualifier reads the wrong one.
  */
@@ -209,8 +219,6 @@ export async function runQuery(context: SecurityContext, sql: string): Promise<Q
     return JOIN_ROWS.map((row) => ({ ...row }));
   };
   try {
-    // This example demonstrates the pre-execution checks, so it runs unshielded; see the
-    // shield section of docs/implementation-guide-typescript.md.
     await wrapper().executeSqlWithEnforcement(
       context,
       { toolName: "query_patients" },
@@ -218,7 +226,7 @@ export async function runQuery(context: SecurityContext, sql: string): Promise<Q
       source,
       undefined,
       undefined,
-      { allowUnshielded: true },
+      { tableColumns: TABLE_COLUMNS },
     );
   } catch (denied) {
     const message = (denied as Error).message.replace(/^Access denied: /, "");

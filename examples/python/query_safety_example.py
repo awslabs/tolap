@@ -92,6 +92,14 @@ QUERIES = [
     Query("bare column in a join", "SELECT id FROM patients p JOIN encounters e ON e.patient_id = p.id"),
 ]
 
+#: Each table's columns, as a deployment would read them from information_schema.columns. The
+#: SQL path shields every table with them, and a qualified name must be one of them.
+TABLE_COLUMNS: dict[str, list[str]] = {
+    "patients": ["id", "name", "email", "region", "ssn"],
+    "encounters": ["id", "patient_id", "code", "name", "region"],
+    "billing_internal": ["patient_id", "amount"],
+}
+
 #: Section 2. What the join returns, keyed by object. Each row carries two ``region`` columns and
 #: two ``name`` columns, one per table, so a rule that ignores the qualifier reads the wrong one.
 JOIN_ROWS: list[dict[str, Any]] = [
@@ -198,9 +206,7 @@ def run_query(context: SecurityContext, sql: str) -> tuple[str | None, bool]:
         return [dict(row) for row in JOIN_ROWS]
 
     try:
-        # This example demonstrates the pre-execution checks and modes, so it runs
-        # unshielded; see the shield section of docs/implementation-guide-python.md.
-        wrapper().execute_sql_with_enforcement(context, sql, source, allow_unshielded=True)
+        wrapper().execute_sql_with_enforcement(context, sql, source, table_columns=TABLE_COLUMNS)
     except PermissionError as denied:
         return str(denied).removeprefix("Access denied: "), bool(reached)
     return None, bool(reached)
