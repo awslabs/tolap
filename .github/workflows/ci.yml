@@ -63,6 +63,9 @@ jobs:
       TOLAP_TEST_MYSQL_USER: root
       TOLAP_TEST_MYSQL_PASSWORD: mysql
       TOLAP_TEST_MYSQL_DB: tolap_integration_test
+      # Each SDK's exhaustive SQL leak oracle writes its per-probe outcomes here; the
+      # parity gate after the TypeScript suite compares the three.
+      TOLAP_LEAK_REPORT_DIR: ${{ github.workspace }}/artifacts/leak-report
     steps:
       # Action majors are kept on the Node 24 runtime. GitHub deprecated Node 20 for
       # actions (2025-09-19) and now force-runs Node-20 actions on 24, which is a
@@ -167,6 +170,14 @@ jobs:
             echo "::endgroup::"
           done
           exit $fail
+
+      # -- SQL leak oracle: cross-SDK parity --
+      #
+      # The three suites each fail on a leaked value. This gate fails when they DISAGREE:
+      # one SDK refusing a probe another runs is a policy decision that differs by language.
+      # It reads all three SDKs' reports and fails on any missing one.
+      - name: SQL leak oracle -- the three SDKs make the same decision on every probe
+        run: python3 tools/sql-leak-parity.py "$TOLAP_LEAK_REPORT_DIR"
 
       # -- Purpose-binding coverage gate --
       #
