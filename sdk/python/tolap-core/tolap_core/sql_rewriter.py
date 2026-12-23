@@ -1834,7 +1834,21 @@ def prepare_sql_query(
             return SqlQueryPreparation.denied(access.reason or "access denied", query)
 
     # Every table the query reads, and every column through the table it belongs to.
-    references = validate_query_references(query, policy, object_name=object_name)
+    references = validate_query_references(
+        query,
+        policy,
+        object_name=object_name,
+        table_columns=columns,
+        unfiltered=resolved_mode is SqlEnforcementMode.post_only,
+        # Without the column map, PostgreSQL attribute notation (t.concat is concat(t))
+        # cannot be told from a column, and it returns the whole row -- every hidden and
+        # masked column -- under a key the post-execution pipeline does not know. MySQL,
+        # Trino and SQL Server have no such notation; ansi and an unrecognized dialect
+        # may be PostgreSQL, so they are treated as it.
+        unverifiable_qualified=columns is None
+        and _has_field_rules(policy)
+        and _may_be_postgres(dialect),
+    )
     if not references.allowed:
         return SqlQueryPreparation.denied(references.reason or "access denied", query)
 
@@ -1871,6 +1885,19 @@ def prepare_sql_query(
         rewritten=rewritten != query,
         unpushable_filters=unpushable_filters(policy, dialect=dialect),
     )
+
+
+def _has_field_rules(policy: EffectivePolicy) -> bool:
+    rules = policy.object_rules.field_rules if policy.object_rules else None
+    return bool(
+        rules
+        and (rules.hidden_fields or rules.masked_fields or rules.allowed_fields is not None)
+    )
+
+
+def _may_be_postgres(dialect: SqlDialect | str | None) -> bool:
+    profile = _resolve_profile(dialect)
+    return profile is None or profile.dialect in (SqlDialect.postgres, SqlDialect.ansi)
 
 
 def _prepare_shielded(

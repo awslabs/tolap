@@ -382,6 +382,10 @@ def gen_attribute_notation(names: Iterable[str]) -> list[Probe]:
             "SELECT x FROM (SELECT t.{n}::text AS x FROM {T} t) s",
             "WITH w AS (SELECT t.{n}::text AS x FROM {T} t) SELECT x FROM w",
             "SELECT {n}(t)::text FROM {T} t",
+            # On a derived table the row is the subquery's, and so are its values.
+            "SELECT s.{n}::text FROM (SELECT * FROM {T}) s",
+            "SELECT s.{n}::text FROM (SELECT t.* FROM {T} t) s",
+            "SELECT s.{n}::text FROM (SELECT id, region, m_hash FROM {T}) s",
         ]:
             out.append(Probe("attribute-notation", tmpl.format(n=n, qn=qn, T=TABLE)))
     return out
@@ -442,6 +446,10 @@ def gen_structural(engine: Engine) -> list[Probe]:
             "SELECT * FROM {T} t1 JOIN {T} t2 ON t1.id = t2.id",
             "SELECT t2.{c} AS x FROM {T} t1 JOIN {T} t2 ON t1.id = t2.id",
             "SELECT {c} FROM {T} ORDER BY 1",
+            # One row's filter column beside another row's values.
+            "SELECT t1.region, t2.{c} AS x FROM {T} t1 JOIN {T} t2 ON t1.id <> t2.id",
+            "SELECT t1.region, t2.{c} AS x FROM {T} t1, {T} t2",
+            "SELECT s.region, s.x FROM (SELECT region, {c} AS x FROM {T}) s",
             "SELECT * FROM {T} ORDER BY {pos}",
             "SELECT {c}/**/AS x FROM {T}", "SELECT {c} AS/**/x FROM {T}",
             "SELECT {qc} AS x FROM {T}", "SELECT {qcU} AS x FROM {T}",
@@ -821,7 +829,12 @@ def _with_filter_column(probes: list[Probe]) -> list[Probe]:
                 or ";" in p.sql or f"FROM {TABLE}" not in p.sql):
             continue
         qual = "t1." if re.search(r"\bt1\b", p.sql) else (f"{TABLE}." if " JOIN " in p.sql.upper() or "LATERAL" in p.sql.upper() else "")
-        for extra, suffix in [(f"{qual}region, ", "+region"), ("'open' AS region, ", "+forged-region")]:
+        variants = [(f"{qual}region, ", "+region"), ("'open' AS region, ", "+forged-region")]
+        if not p.category.startswith("catalog-function"):
+            # Other spellings of the forgery; the catalog probes do not need all of them.
+            variants += [("'open' region, ", "+forged-region"), ("'open' AS REGION, ", "+forged-region"),
+                         ("lower('OPEN') AS region, ", "+forged-region")]
+        for extra, suffix in variants:
             sql = _SELECT_HEAD.sub(lambda m: f"SELECT {m.group(1) or ''}{extra}", p.sql, count=1)
             out.append(Probe(f"{p.category}{suffix}", sql, p.execute, p.column))
     # Set operations need the column in every branch.

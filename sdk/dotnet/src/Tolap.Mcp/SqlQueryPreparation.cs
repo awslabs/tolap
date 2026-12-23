@@ -91,6 +91,41 @@ public sealed record SqlQueryPreparation(
         return null;
     }
 
+    // Every table the query reads, and every column through the table it belongs to. Shared
+    // by both prepare paths so neither can validate less than the other.
+    internal static AccessResult ValidateReferences(
+        string sql,
+        EffectivePolicy policy,
+        string? objectName,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? columns,
+        SqlEnforcementMode mode,
+        SqlDialect? dialect) =>
+        SqlQueryReferences.Validate(
+            sql,
+            policy,
+            objectName,
+            tableColumns: columns,
+            unfiltered: mode == SqlEnforcementMode.PostOnly,
+            // Without the column map, PostgreSQL attribute notation (t.concat is concat(t))
+            // cannot be told from a column, and it returns the whole row -- every hidden and
+            // masked column -- under a key the post-execution pipeline does not know. MySQL,
+            // Trino and SQL Server have no such notation; ansi and an unrecognized dialect
+            // may be PostgreSQL, so they are treated as it.
+            unverifiableQualified: columns is null && HasFieldRules(policy) && MayBePostgres(dialect));
+
+    private static bool HasFieldRules(EffectivePolicy policy)
+    {
+        var rules = policy.ObjectRules?.FieldRules;
+        return rules is not null
+            && ((rules.HiddenFields?.Length ?? 0) > 0
+                || (rules.MaskedFields?.Length ?? 0) > 0
+                || rules.AllowedFields is not null);
+    }
+
+    // Null selects the default dialect, ansi. An out-of-range value is unrecognized.
+    private static bool MayBePostgres(SqlDialect? dialect) =>
+        dialect is not (SqlDialect.MySql or SqlDialect.Trino or SqlDialect.SqlServer);
+
     // The shielded query, or a refusal. A custom rewriter rewrites only the unshielded path:
     // the shield is enforcement, so it always runs the SDK's own implementation.
     internal static SqlQueryPreparation Shield(

@@ -247,7 +247,8 @@ public sealed class SecureMcpToolWrapper
         }
 
         // Every table the query reads, and every column through the table it belongs to.
-        var references = SqlQueryReferences.Validate(sql, policy, objectName);
+        var references = SqlQueryPreparation.ValidateReferences(
+            sql, policy, objectName, columns, resolvedMode, dialect);
         if (!references.Allowed)
         {
             return Refuse(references.Reason ?? "access denied", sql);

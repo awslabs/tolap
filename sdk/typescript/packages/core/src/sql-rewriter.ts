@@ -1777,6 +1777,9 @@ export function prepareSqlQuery(
   // Every table the query reads, and every column through the table it belongs to.
   const references = validateQueryReferences(query, policy, {
     objectName: options.objectName,
+    tableColumns: columns,
+    unfiltered: mode === SqlEnforcementMode.PostOnly,
+    unverifiableQualified: qualifiedNamesUnverifiable(columns, policy, options.dialect),
   });
   if (!references.allowed) return denied(references.reason ?? "access denied");
 
@@ -1821,6 +1824,42 @@ export function prepareSqlQuery(
     shielded: false,
     postMaskedColumns: [],
   };
+}
+
+/**
+ * Whether a qualified name `t.name` cannot be told from a whole-row function call.
+ *
+ * Without the column map, PostgreSQL attribute notation (`t.concat` is `concat(t)`) cannot
+ * be told from a column, and it returns the whole row -- every hidden and masked column --
+ * under a key the post-execution pipeline does not know. MySQL, Trino and SQL Server have
+ * no such notation; ansi and an unrecognized dialect may be PostgreSQL, so they are treated
+ * as it. Only a policy with field rules has anything for the row to disclose.
+ */
+export function qualifiedNamesUnverifiable(
+  tableColumns: Map<string, string[]> | undefined,
+  policy: EffectivePolicy,
+  dialect: SqlDialect | string | undefined,
+): boolean {
+  return tableColumns === undefined && hasFieldRules(policy) && mayBePostgres(dialect);
+}
+
+function hasFieldRules(policy: EffectivePolicy): boolean {
+  const rules = policy.objectRules?.fieldRules;
+  if (rules === undefined || rules === null) return false;
+  return (
+    (rules.hiddenFields?.length ?? 0) > 0 ||
+    (rules.maskedFields?.length ?? 0) > 0 ||
+    (rules.allowedFields !== undefined && rules.allowedFields !== null)
+  );
+}
+
+function mayBePostgres(dialect: SqlDialect | string | undefined): boolean {
+  const profile = resolveProfile(dialect);
+  return (
+    profile === undefined ||
+    profile.dialect === SqlDialect.Postgres ||
+    profile.dialect === SqlDialect.Ansi
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -1909,8 +1948,10 @@ function extractReferencedFields(query: string): Set<string> {
   const span = findSelectListSpan(query);
   if (span !== undefined) {
     const selectList = query.slice(span.start, span.start + span.length);
+    // Every entry, unfiltered, as Python and .NET record it: `SELECT 1` under an
+    // allow-list names a field (`1`) the list does not hold, and is refused.
     for (const entry of splitTopLevel(selectList)) {
-      addField(fields, extractFieldName(entry));
+      fields.add(extractFieldName(entry));
     }
     // A field wrapped in an aggregate would otherwise be extracted as the whole
     // expression ("max(ssn)"), which matches no policy field and is then skipped by
@@ -1942,6 +1983,20 @@ function addField(fields: Set<string>, name: string): void {
 }
 
 /**
+ * Record a clause entry's field name, skipping keywords and empty strings only.
+ *
+ * Unlike {@link addField} a leading digit is kept, as Python and .NET keep it: `ORDER
+ * BY 2` is recorded as a field `2`, which an allow-list does not hold, so the query is
+ * refused. Skipping it let `SELECT m_full FROM t ORDER BY 1` through here while the other
+ * SDKs refused it, and the three must agree.
+ */
+function addClauseField(fields: Set<string>, name: string): void {
+  if (name === "") return;
+  if (SQL_KEYWORDS.has(name.toUpperCase())) return;
+  fields.add(name);
+}
+
+/**
  * Add the field names on the left of a comparison in a WHERE or HAVING clause.
  */
 function addFieldsFromConditionClause(
@@ -1957,11 +2012,11 @@ function addFieldsFromConditionClause(
 
   for (const match of matchAll(body, QUALIFIED_COLUMN_COMPARISON_PATTERN)) {
     // Group 1 is the quoted form, group 2 the unquoted one.
-    addField(fields, match.groups[1] ?? match.groups[2]!);
+    addClauseField(fields, match.groups[1] ?? match.groups[2]!);
   }
 
   for (const match of matchAll(body, COLUMN_COMPARISON_PATTERN)) {
-    addField(fields, match.groups[1]!);
+    addClauseField(fields, match.groups[1]!);
   }
 
   addFieldsFromFunctionArguments(body, fields);
@@ -1997,7 +2052,7 @@ function addFieldsFromOrderBy(query: string, fields: Set<string>): void {
   for (const part of clauseMatch[1]!.split(",")) {
     const trimmed = part.trim().replace(ORDER_BY_SUFFIX_PATTERN, "").trim();
     if (trimmed === "") continue;
-    addField(fields, extractFieldName(trimmed));
+    addClauseField(fields, extractFieldName(trimmed));
   }
 }
 
@@ -2013,7 +2068,7 @@ function addFieldsFromCommaSeparatedClause(
   for (const part of clauseMatch[1]!.split(",")) {
     const trimmed = part.trim();
     if (trimmed === "") continue;
-    addField(fields, extractFieldName(trimmed));
+    addClauseField(fields, extractFieldName(trimmed));
   }
 }
 

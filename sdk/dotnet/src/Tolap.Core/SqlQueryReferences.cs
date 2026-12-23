@@ -72,6 +72,36 @@ public static class SqlQueryReferences
     /// <summary>The construct named for <c>(SELECT ...) d(a, b)</c>, which renames the derived columns.</summary>
     public const string ColumnAliasConstruct = "column alias list on a derived table";
 
+    /// <summary>
+    /// The construct named for <c>t.name</c> where <c>name</c> is not a column of <c>t</c>.
+    /// PostgreSQL reads such a name as a call on the whole row (<c>t.concat</c> is
+    /// <c>concat(t)</c>), so a check that cannot prove it is a column must refuse it. Only
+    /// decidable with the table's column list.
+    /// </summary>
+    public const string NotAColumnConstruct = "qualified name that is not a column of its table";
+
+    /// <summary>
+    /// The construct named for <c>t.name</c> on a PostgreSQL-compatible dialect, under field
+    /// rules, with no column map: whether <c>name</c> is a column or a whole-row function
+    /// cannot be known. The remedy is the integrator's, so the reason names it.
+    /// </summary>
+    public const string UnverifiableQualifiedConstruct =
+        "qualified name on a PostgreSQL-compatible dialect without table_columns";
+
+    /// <summary>
+    /// The construct named for an output named like a row-filter column that is not that
+    /// column. When the query reaches the database unfiltered, the post-execution pipeline
+    /// filters on that key, so <c>'open' AS region</c> would forge it.
+    /// </summary>
+    public const string ForgedFilterConstruct = "output named like a row-filter column";
+
+    /// <summary>
+    /// The construct named for more than one table under a row filter the database never
+    /// applies: the filter is checked on one table's column, and a join pairs that row with
+    /// another's values.
+    /// </summary>
+    public const string UnfilteredJoinConstruct = "join under a row filter the query does not apply";
+
     /// <summary>The reason given when a supplied object name and the query's one table differ.</summary>
     public const string ObjectMismatchReason = "object name does not match the table the query reads";
 
@@ -302,8 +332,32 @@ public static class SqlQueryReferences
     /// triple-quoted literals, identifiers with a non-ASCII character and identifiers that
     /// start with a digit.
     /// </para>
+    /// <para>
+    /// With <paramref name="tableColumns"/> (validated by
+    /// <see cref="SqlQueryShield.NormalizeTableColumns"/>), a qualified reference <c>t.name</c>
+    /// is accepted only when <c>name</c> is a column of <c>t</c>: PostgreSQL reads any other
+    /// name as a function applied to the whole row. <paramref name="unfiltered"/> says the
+    /// query reaches the database with no row filter applied (post-only), so a join or
+    /// derived table under a row filter is refused. <paramref name="unverifiableQualified"/>
+    /// refuses every qualified reference when no column map can tell a column from a
+    /// whole-row function.
+    /// </para>
     /// </remarks>
-    public static AccessResult Validate(string sql, EffectivePolicy policy, string? objectName = null)
+    /// <param name="sql">The query to check.</param>
+    /// <param name="policy">The policy to check it against.</param>
+    /// <param name="objectName">The object the caller says the query reads, if any.</param>
+    /// <param name="tableColumns">Each table the query may read, mapped to its columns.</param>
+    /// <param name="unfiltered">Whether the query reaches the database with no row filter applied.</param>
+    /// <param name="unverifiableQualified">
+    /// Whether a qualified reference must be refused when its table's columns are unknown.
+    /// </param>
+    public static AccessResult Validate(
+        string sql,
+        EffectivePolicy policy,
+        string? objectName = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tableColumns = null,
+        bool unfiltered = false,
+        bool unverifiableQualified = false)
     {
         ArgumentNullException.ThrowIfNull(policy);
         if (objectName is not null)
@@ -330,7 +384,12 @@ public static class SqlQueryReferences
                 {
                     continue;
                 }
-                result = new Analysis(toks, policy, objectName).Run();
+                result = new Analysis(toks, policy, objectName)
+                {
+                    TableColumns = tableColumns,
+                    Unfiltered = unfiltered,
+                    UnverifiableQualified = unverifiableQualified,
+                }.Run();
             }
             catch (UnsupportedException unsupported)
             {
@@ -900,12 +959,18 @@ public static class SqlQueryReferences
         return found ?? [];
     }
 
-    private sealed class Ref(string? table, HashSet<string> names, bool derived, string[]? path = null)
+    private sealed class Ref(
+        string? table, HashSet<string> names, bool derived, string[]? path = null, HashSet<string>? columns = null)
     {
         public string? Table { get; } = table;
         public HashSet<string> Names { get; } = names;
         public bool Derived { get; } = derived;
         public string[] Path { get; } = path ?? [];
+
+        // The names a qualified reference may resolve to, when they are known: the base
+        // table's columns from the caller's map, or a derived table's output names. Null
+        // when no map was supplied.
+        public HashSet<string>? Columns { get; } = columns;
     }
 
     private sealed class Scope
@@ -962,6 +1027,20 @@ public static class SqlQueryReferences
         // of a derived table's FROM (see SingleBaseTable) records it once.
         public Dictionary<int, TableSpan> Tables { get; } = [];
 
+        // The caller's column map (normalized), or null when none was supplied.
+        public IReadOnlyDictionary<string, IReadOnlyList<string>>? TableColumns { get; init; }
+
+        // True when the query reaches the database without its row filters applied
+        // (post-only): the post-execution pipeline is then the only filter, and it trusts
+        // the output key.
+        public bool Unfiltered { get; init; }
+
+        // True when a qualified reference whose table's columns are unknown is refused.
+        public bool UnverifiableQualified { get; init; }
+
+        // The ASCII-folded leaf of every row filter's field.
+        private readonly HashSet<string> _filterColumns;
+
         public Analysis(List<Tok> toks, EffectivePolicy? policy, string? objectName, string sql = "")
         {
             _toks = toks;
@@ -969,6 +1048,14 @@ public static class SqlQueryReferences
             _objectName = objectName;
             _sql = sql;
             _structural = policy is null;
+            _filterColumns = new HashSet<string>(
+                (policy?.ObjectRules?.RowFilters ?? []).Select(rf =>
+                {
+                    var field = rf.Field.Trim();
+                    var dot = field.LastIndexOf('.');
+                    return AsciiLower((dot >= 0 ? field[(dot + 1)..] : field).Trim('"', '`', '[', ']', ' '));
+                }),
+                StringComparer.Ordinal);
             var rules = policy?.ObjectRules?.FieldRules;
             _hidden = rules?.HiddenFields ?? [];
             _allowed = rules?.AllowedFields;
@@ -1101,6 +1188,13 @@ public static class SqlQueryReferences
                 }
             }
 
+            if (Unfiltered
+                && _filterColumns.Count > 0
+                && !_structural
+                && (scope.Refs.Count > 1 || clause.Derived.Count > 0))
+            {
+                throw new UnsupportedException(UnfilteredJoinConstruct);
+            }
             foreach (var r in scope.Refs)
             {
                 if (!r.Derived && r.Table is not null && _policy is not null)
@@ -1464,7 +1558,7 @@ public static class SqlQueryReferences
                 var derivedNames = alias is null
                     ? new HashSet<string>(StringComparer.Ordinal)
                     : new HashSet<string>(StringComparer.Ordinal) { alias.Fold };
-                clause.Scope.Add(new Ref(table, derivedNames, true));
+                clause.Scope.Add(new Ref(table, derivedNames, true, columns: DerivedOutputs(start + 1, close)));
                 return i;
             }
             if (!tok.IsIdent
@@ -1512,7 +1606,7 @@ public static class SqlQueryReferences
                 .SelectMany(p => p.Kind == TokKind.QIdent ? p.Text.Split('.') : [p.Text])
                 .Select(AsciiLower)
                 .ToArray();
-            clause.Scope.Add(new Ref(leaf, names, false, path));
+            clause.Scope.Add(new Ref(leaf, names, false, path, KnownColumns(path)));
             if (_structural)
             {
                 Tables.TryAdd(start, new TableSpan(tok.Pos, nameEnd, path, _sql[parts[^1].Pos..nameEnd], alias is not null));
@@ -1551,6 +1645,92 @@ public static class SqlQueryReferences
             }
             var inner = ParseFrom(fromAt.Value + 1, TailStart(fromAt.Value + 1, end));
             return inner.Scope.Refs.Count == 1 && inner.Derived.Count == 0 ? inner.Scope.Refs[0].Table : null;
+        }
+
+        // The caller's column list for a base table, or the empty set when the map has none
+        // for it (the shield refuses such a query; refusing here as well is closed). The most
+        // specific matching key wins; two equally specific ones are ambiguous.
+        private HashSet<string>? KnownColumns(string[] path)
+        {
+            if (TableColumns is null)
+            {
+                return null;
+            }
+            var matches = TableColumns.Keys.Where(key => SameObject(key, path)).ToList();
+            if (matches.Count == 0)
+            {
+                return new HashSet<string>(StringComparer.Ordinal);
+            }
+            var longest = matches.Max(key => key.Split('.').Length);
+            var best = matches.Where(key => key.Split('.').Length == longest).ToList();
+            if (best.Count != 1)
+            {
+                return new HashSet<string>(StringComparer.Ordinal);
+            }
+            return new HashSet<string>(TableColumns[best[0]], StringComparer.Ordinal);
+        }
+
+        // The output names of the derived table whose SELECT spans [start, end); start is
+        // the SELECT keyword. An entry's alias, or the last part of a plain column; * and t.*
+        // add the columns of the tables they expand. Anything else -- an unaliased
+        // expression -- contributes no name, so a qualified reference to it is refused:
+        // closed, at the cost of rejecting s.count over SELECT count(*) FROM t.
+        private HashSet<string>? DerivedOutputs(int start, int end)
+        {
+            if (TableColumns is null)
+            {
+                return null;
+            }
+            int? fromAt = null;
+            var depth = 0;
+            for (var idx = start + 1; idx < end; idx++)
+            {
+                var tok = _toks[idx];
+                if (tok.IsPunct('('))
+                {
+                    depth++;
+                }
+                else if (tok.IsPunct(')'))
+                {
+                    depth--;
+                }
+                else if (depth == 0 && tok.IsWord("FROM") && !IsDistinctFrom(idx, start))
+                {
+                    fromAt = idx;
+                    break;
+                }
+            }
+            var listEnd = fromAt ?? end;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var bases = new List<HashSet<string>>();
+            if (fromAt is not null)
+            {
+                var inner = ParseFrom(fromAt.Value + 1, TailStart(fromAt.Value + 1, end));
+                bases = inner.Scope.Refs
+                    .Select(r => r.Columns ?? new HashSet<string>(StringComparer.Ordinal))
+                    .ToList();
+            }
+            foreach (var (a, b) in Entries(start + 1, listEnd))
+            {
+                if (_toks[b - 1].IsPunct('*'))
+                {
+                    foreach (var cols in bases)
+                    {
+                        names.UnionWith(cols);
+                    }
+                    continue;
+                }
+                var (exprEnd, alias) = EntryAlias(a, b);
+                if (alias is not null)
+                {
+                    names.Add(alias.Text);
+                }
+                else if (IsPlainColumn(a, exprEnd, null))
+                {
+                    names.Add(_toks[exprEnd - 1].Text);
+                }
+            }
+            return names;
         }
 
         // -- field rules ---------------------------------------------------
@@ -1765,9 +1945,47 @@ public static class SqlQueryReferences
                     throw new UnsupportedException("unresolved qualifier");
                 }
                 CheckAttribute(lastPart);
+                // The field rules first, so a hidden or masked column is refused for that
+                // reason; then whether the name is a column at all.
                 CheckColumn(r, lastPart.Text);
+                CheckIsColumn(r, lastPart);
                 ends.Add(j);
                 i = j + 1;
+            }
+        }
+
+        // Refuse t.name unless name is a column of t. The allow-list form of CheckAttribute:
+        // instead of naming the functions attribute notation can reach -- a list no one can
+        // complete, since a deployment may define its own -- accept only the names the
+        // table is known to hold. An unquoted name matches ASCII case-insensitively; a
+        // quoted one exactly.
+        private void CheckIsColumn(Ref r, Tok leaf)
+        {
+            if (_structural)
+            {
+                return;
+            }
+            if (r.Columns is null)
+            {
+                if (UnverifiableQualified)
+                {
+                    throw new UnsupportedException(UnverifiableQualifiedConstruct);
+                }
+                return;
+            }
+            bool ok;
+            if (leaf.Kind == TokKind.Word)
+            {
+                var folded = AsciiLower(leaf.Text);
+                ok = r.Columns.Any(c => AsciiLower(c) == folded);
+            }
+            else
+            {
+                ok = r.Columns.Contains(leaf.Text);
+            }
+            if (!ok)
+            {
+                throw new UnsupportedException(NotAColumnConstruct);
             }
         }
 
@@ -2146,6 +2364,7 @@ public static class SqlQueryReferences
                     continue;
                 }
                 var (exprEnd, alias) = EntryAlias(a, b);
+                CheckFilterOutput(a, exprEnd, alias);
                 if (IsPlainColumn(a, exprEnd, alias))
                 {
                     _plain = true;
@@ -2167,6 +2386,26 @@ public static class SqlQueryReferences
                     CheckHidden(alias.Text, scope);
                 }
                 Walk(a, exprEnd, scope);
+            }
+        }
+
+        // Refuse an output named like a row-filter column unless it is that column. Checked
+        // whatever the mode: under the shield the filter has already run in the database and
+        // the forged key changes nothing, but a rule that holds everywhere is one the three
+        // SDKs cannot disagree about.
+        private void CheckFilterOutput(int a, int exprEnd, Tok? alias)
+        {
+            if (_structural || alias is null || _filterColumns.Count == 0)
+            {
+                return;
+            }
+            if (!_filterColumns.Contains(AsciiLower(alias.Text)))
+            {
+                return;
+            }
+            if (!IsPlainColumn(a, exprEnd, alias))
+            {
+                throw new UnsupportedException(ForgedFilterConstruct);
             }
         }
 

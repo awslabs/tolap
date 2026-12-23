@@ -74,6 +74,23 @@ POSITION_CONSTRUCT = "column position behind a star"
 MASKED_CONSTRUCT = "masked field outside a plain column"
 
 COLUMN_ALIAS_CONSTRUCT = "column alias list on a derived table"
+#: ``t.name`` where ``name`` is not a column of ``t``. PostgreSQL reads such a name as
+#: a call on the whole row (``t.concat`` is ``concat(t)``), so a check that cannot
+#: prove it is a column must refuse it. Only decidable with the table's column list.
+NOT_A_COLUMN_CONSTRUCT = "qualified name that is not a column of its table"
+#: ``t.name`` on a PostgreSQL-compatible dialect, under field rules, with no column map:
+#: whether ``name`` is a column or a whole-row function cannot be known. The remedy is
+#: the integrator's, so the reason names it.
+UNVERIFIABLE_QUALIFIED_CONSTRUCT = (
+    "qualified name on a PostgreSQL-compatible dialect without table_columns"
+)
+#: An output named like a row-filter column that is not that column. When the query
+#: reaches the database unfiltered, the post-execution pipeline filters on that key,
+#: so ``'open' AS region`` would forge it.
+FORGED_FILTER_CONSTRUCT = "output named like a row-filter column"
+#: More than one table under a row filter the database never applies: the filter is
+#: checked on one table's column, and a join pairs that row with another's values.
+UNFILTERED_JOIN_CONSTRUCT = "join under a row filter the query does not apply"
 """The construct named for ``(SELECT ...) d(a, b)``, which renames the derived columns."""
 """The construct named when a masked column is aliased, wrapped, compared or sorted on."""
 """The construct named for ``ORDER BY 4`` or ``GROUP BY 4`` over ``SELECT *``."""
@@ -591,6 +608,10 @@ class _Ref:
     names: set[str]  # the ASCII-folded names a column qualifier may use for it
     derived: bool = False
     path: tuple[str, ...] = ()  # a base table's ASCII-folded name, part by part
+    #: The names a qualified reference may resolve to, when they are known: the base
+    #: table's columns from the caller's map, or a derived table's output names. None
+    #: when no map was supplied.
+    columns: frozenset[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -643,8 +664,22 @@ class _Analysis:
         object_name: str | None = None,
         sql: str = "",
         structural: bool = False,
+        table_columns: dict[str, list[str]] | None = None,
+        unfiltered: bool = False,
+        unverifiable_qualified: bool = False,
     ) -> None:
         self.toks = toks
+        self.table_columns = table_columns
+        self.unverifiable_qualified = unverifiable_qualified
+        # True when the query reaches the database without its row filters applied
+        # (post-only): the post-execution pipeline is then the only filter, and it
+        # trusts the output key.
+        self.unfiltered = unfiltered
+        row_filters = (policy.object_rules.row_filters if policy and policy.object_rules else None) or []
+        self.filter_columns: set[str] = {
+            rf.field.strip().rsplit(".", 1)[-1].strip('"`[] ').translate(_ASCII_LOWER)
+            for rf in row_filters
+        }
         self.policy = policy
         self.object_name = object_name
         self.sql = sql
@@ -750,6 +785,13 @@ class _Analysis:
                 ):
                     return AccessResult(allowed=False, reason=OBJECT_MISMATCH_REASON)
 
+        if (
+            self.unfiltered
+            and self.filter_columns
+            and not self.structural
+            and (len(scope.refs) > 1 or clause.derived)
+        ):
+            raise _Unsupported(UNFILTERED_JOIN_CONSTRUCT)
         for ref in scope.refs:
             if not ref.derived and ref.table is not None and not self.structural:
                 access = validate_access(ref.table, self.policy)
@@ -976,7 +1018,12 @@ class _Analysis:
                 i = close_list + 1
             table = self._single_base_table(start + 1, close)
             clause.scope.add(
-                _Ref(table=table, names={alias.fold} if alias else set(), derived=True)
+                _Ref(
+                    table=table,
+                    names={alias.fold} if alias else set(),
+                    derived=True,
+                    columns=self._derived_outputs(start + 1, close),
+                )
             )
             return i
         if not tok.is_ident or (
@@ -1007,7 +1054,9 @@ class _Analysis:
             for p in parts
             for segment in (p.text.split(".") if p.kind == "qident" else [p.text])
         )
-        clause.scope.add(_Ref(table=leaf, names=names, path=path))
+        clause.scope.add(
+            _Ref(table=leaf, names=names, path=path, columns=self._known_columns(path))
+        )
         self.tables.setdefault(
             start,
             TableSpan(
@@ -1194,9 +1243,88 @@ class _Analysis:
                 raise _Unsupported("unresolved qualifier")
             else:
                 self._check_attribute(parts[-1])
+                # The field rules first, so a hidden or masked column is refused for
+                # that reason; then whether the name is a column at all.
                 self._check_column(ref, parts[-1].text)
+                self._check_is_column(ref, parts[-1])
                 ends.add(j)
             i = j + 1
+
+    def _known_columns(self, path: tuple[str, ...]) -> frozenset[str] | None:
+        """The caller's column list for a base table, or the empty set when the map has
+        none for it (the shield refuses such a query; refusing here as well is closed)."""
+        if self.table_columns is None:
+            return None
+        matches = [key for key in self.table_columns if _same_object(key, path)]
+        if not matches:
+            return frozenset()
+        longest = max(len(_parts(key)) for key in matches)
+        best = [key for key in matches if len(_parts(key)) == longest]
+        if len(best) != 1:
+            return frozenset()
+        return frozenset(self.table_columns[best[0]])
+
+    def _derived_outputs(self, start: int, end: int) -> frozenset[str] | None:
+        """The output names of the derived table whose SELECT spans [start, end).
+
+        An entry's alias, or the last part of a plain column; ``*`` and ``t.*`` add the
+        columns of the tables they expand. Anything else -- an unaliased expression --
+        contributes no name, so a qualified reference to it is refused: closed, at the
+        cost of rejecting ``s.count`` over ``SELECT count(*) FROM t``.
+        """
+        if self.table_columns is None:
+            return None
+        toks = self.toks
+        from_at = None
+        depth = 0
+        for idx in range(start + 1, end):
+            tok = toks[idx]
+            if tok.is_punct("("):
+                depth += 1
+            elif tok.is_punct(")"):
+                depth -= 1
+            elif depth == 0 and tok.is_word("FROM") and not self._is_distinct_from(idx, start):
+                from_at = idx
+                break
+        list_end = from_at if from_at is not None else end
+        names: set[str] = set()
+        base: list[frozenset[str]] = []
+        if from_at is not None:
+            inner = self._parse_from(from_at + 1, self._tail_start(from_at + 1, end))
+            base = [r.columns or frozenset() for r in inner.scope.refs]
+        for a, b in self._entries(start + 1, list_end):
+            if toks[b - 1].is_punct("*"):
+                for cols in base:
+                    names |= cols
+                continue
+            expr_end, alias = self._entry_alias(a, b)
+            if alias is not None:
+                names.add(alias.text)
+            elif self._is_plain_column(a, expr_end, None):
+                names.add(toks[expr_end - 1].text)
+        return frozenset(names)
+
+    def _check_is_column(self, ref: _Ref, leaf: _Tok) -> None:
+        """Refuse ``t.name`` unless ``name`` is a column of ``t``.
+
+        The allow-list form of :meth:`_check_attribute`: instead of naming the functions
+        attribute notation can reach -- a list no one can complete, since a deployment
+        may define its own -- accept only the names the table is known to hold. An
+        unquoted name matches ASCII case-insensitively; a quoted one exactly.
+        """
+        if self.structural:
+            return
+        if ref.columns is None:
+            if self.unverifiable_qualified:
+                raise _Unsupported(UNVERIFIABLE_QUALIFIED_CONSTRUCT)
+            return
+        if leaf.kind == "word":
+            folded = leaf.text.translate(_ASCII_LOWER)
+            ok = any(c.translate(_ASCII_LOWER) == folded for c in ref.columns)
+        else:
+            ok = leaf.text in ref.columns
+        if not ok:
+            raise _Unsupported(NOT_A_COLUMN_CONSTRUCT)
 
     def _check_attribute(self, leaf: _Tok) -> None:
         """Refuse ``t.row_to_json`` and the like: a whole-row call in attribute notation.
@@ -1498,6 +1626,7 @@ class _Analysis:
                 self._check_star(star_ref)
                 continue
             expr_end, alias = self._entry_alias(a, b)
+            self._check_filter_output(a, expr_end, alias)
             if self._is_plain_column(a, expr_end, alias):
                 self.plain = True
                 try:
@@ -1511,6 +1640,20 @@ class _Analysis:
                 # hidden column. An allow-list is not applied: the alias is not read.
                 self._check_hidden(alias.text, scope)
             self._walk(a, expr_end, scope)
+
+    def _check_filter_output(self, a: int, expr_end: int, alias: _Tok | None) -> None:
+        """Refuse an output named like a row-filter column unless it is that column.
+
+        Checked whatever the mode: under the shield the filter has already run in the
+        database and the forged key changes nothing, but a rule that holds everywhere
+        is one the three SDKs cannot disagree about.
+        """
+        if self.structural or alias is None or not self.filter_columns:
+            return
+        if alias.text.translate(_ASCII_LOWER) not in self.filter_columns:
+            return
+        if not self._is_plain_column(a, expr_end, alias):
+            raise _Unsupported(FORGED_FILTER_CONSTRUCT)
 
     def _is_plain_column(self, a: int, b: int, alias: _Tok | None) -> bool:
         """Whether [a, b) is ``col`` or ``t.col``, unaliased or aliased to its own name."""
@@ -1552,6 +1695,10 @@ class _Analysis:
             if k - a == 1 and self.toks[a].is_ident and self.toks[a].fold in aliases:
                 continue  # an output column's alias, which ORDER BY resolves first
             self._walk(a, b, scope)
+
+
+def _parts(name: str) -> tuple[str, ...]:
+    return tuple(part.lower() for part in name.split("."))
 
 
 def _same_object(object_name: str, path: tuple[str, ...]) -> bool:
@@ -1597,7 +1744,13 @@ def find_base_tables(query: str) -> list[TableSpan]:
 
 
 def validate_query_references(
-    query: str, policy: EffectivePolicy, *, object_name: str | None = None
+    query: str,
+    policy: EffectivePolicy,
+    *,
+    object_name: str | None = None,
+    table_columns: dict[str, list[str]] | None = None,
+    unfiltered: bool = False,
+    unverifiable_qualified: bool = False,
 ) -> AccessResult:
     """Check every table and column a query references against the policy.
 
@@ -1620,6 +1773,13 @@ def validate_query_references(
     prefixes other than the recognised ones (such as Oracle's ``q'[...]'``),
     triple-quoted literals, identifiers with a non-ASCII character and identifiers
     that start with a digit.
+
+    With ``table_columns`` (validated by
+    :func:`tolap_core.sql_shield.normalize_table_columns`), a qualified reference
+    ``t.name`` is accepted only when ``name`` is a column of ``t``: PostgreSQL reads any
+    other name as a function applied to the whole row. ``unfiltered`` says the query
+    reaches the database with no row filter applied (post-only), so a join or derived
+    table under a row filter is refused.
     """
     # A caller whose policy resolver returned nothing must not be told "allowed": this
     # function exists to deny, so it cannot treat the absence of rules as the absence of
@@ -1639,7 +1799,14 @@ def validate_query_references(
             if toks in seen:
                 continue
             seen.append(toks)
-            result = _Analysis(toks, policy, object_name=object_name).run()
+            result = _Analysis(
+                toks,
+                policy,
+                object_name=object_name,
+                table_columns=table_columns,
+                unfiltered=unfiltered,
+                unverifiable_qualified=unverifiable_qualified,
+            ).run()
         except _Unsupported as unsupported:
             return AccessResult(
                 allowed=False, reason=UNSUPPORTED_REASON_PREFIX + unsupported.construct

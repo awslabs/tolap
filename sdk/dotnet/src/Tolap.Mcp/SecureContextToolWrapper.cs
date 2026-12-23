@@ -589,7 +589,8 @@ public sealed class SecureContextToolWrapper
         var policy = context.Policies[0];
 
         // Every table the query reads, and every column through the table it belongs to.
-        var references = SqlQueryReferences.Validate(sql, policy, args.ObjectName);
+        var references = SqlQueryPreparation.ValidateReferences(
+            sql, policy, args.ObjectName, columns, resolvedMode, dialect);
         if (!references.Allowed)
         {
             return SqlQueryPreparation.Denied(references.Reason ?? "access denied", sql);

@@ -205,6 +205,7 @@ export {
   DEFAULT_ENFORCEMENT_MODE,
   resolveEnforcementMode,
   prepareSqlQuery,
+  qualifiedNamesUnverifiable,
   fullyPushedDown,
   type SqlQueryPreparation,
   type RewriteResult,

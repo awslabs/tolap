@@ -70,6 +70,34 @@ export const MASKED_CONSTRUCT = "masked field outside a plain column";
 /** The construct named for `(SELECT ...) d(a, b)`, which renames the derived columns. */
 export const COLUMN_ALIAS_CONSTRUCT = "column alias list on a derived table";
 
+/**
+ * `t.name` where `name` is not a column of `t`. PostgreSQL reads such a name as a call on
+ * the whole row (`t.concat` is `concat(t)`), so a check that cannot prove it is a column
+ * must refuse it. Only decidable with the table's column list.
+ */
+export const NOT_A_COLUMN_CONSTRUCT = "qualified name that is not a column of its table";
+
+/**
+ * `t.name` on a PostgreSQL-compatible dialect, under field rules, with no column map:
+ * whether `name` is a column or a whole-row function cannot be known. The remedy is the
+ * integrator's, so the reason names it.
+ */
+export const UNVERIFIABLE_QUALIFIED_CONSTRUCT =
+  "qualified name on a PostgreSQL-compatible dialect without table_columns";
+
+/**
+ * An output named like a row-filter column that is not that column. When the query
+ * reaches the database unfiltered, the post-execution pipeline filters on that key, so
+ * `'open' AS region` would forge it.
+ */
+export const FORGED_FILTER_CONSTRUCT = "output named like a row-filter column";
+
+/**
+ * More than one table under a row filter the database never applies: the filter is
+ * checked on one table's column, and a join pairs that row with another's values.
+ */
+export const UNFILTERED_JOIN_CONSTRUCT = "join under a row filter the query does not apply";
+
 export const OBJECT_MISMATCH_REASON = "object name does not match the table the query reads";
 
 // Derived tables nest; each level recurses once. Real queries stay far below this.
@@ -597,6 +625,30 @@ interface Ref {
   derived: boolean;
   // A base table's ASCII-folded name, part by part.
   path: string[];
+  // The names a qualified reference may resolve to, when they are known: the base table's
+  // columns from the caller's map, or a derived table's output names. null when no map
+  // was supplied.
+  columns: ReadonlySet<string> | null;
+}
+
+/** What {@link validateQueryReferences} knows beyond the policy. */
+interface AnalysisOptions {
+  tableColumns?: ReadonlyMap<string, readonly string[]>;
+  unfiltered?: boolean;
+  unverifiableQualified?: boolean;
+}
+
+/** Strip any of `chars` from both ends of `text`, as Python's `str.strip(chars)`. */
+function stripChars(text: string, chars: string): string {
+  let a = 0;
+  let b = text.length;
+  while (a < b && chars.includes(text[a]!)) a += 1;
+  while (b > a && chars.includes(text[b - 1]!)) b -= 1;
+  return text.slice(a, b);
+}
+
+function nameParts(name: string): number {
+  return name.split(".").length;
 }
 
 /**
@@ -660,6 +712,14 @@ class Analysis {
   // Every base table named in a FROM clause, keyed by its first token so the re-parse of
   // a derived table's FROM (see singleBaseTable) records it once.
   readonly tables = new Map<number, TableSpan>();
+  private readonly tableColumns: ReadonlyMap<string, readonly string[]> | undefined;
+  private readonly unverifiableQualified: boolean;
+  // True when the query reaches the database without its row filters applied (post-only):
+  // the post-execution pipeline is then the only filter, and it trusts the output key.
+  private readonly unfiltered: boolean;
+  // Each row filter's column, field stripped, last dotted part, quotes removed and
+  // ASCII-folded.
+  private readonly filterColumns: Set<string>;
 
   constructor(
     private readonly toks: Tok[],
@@ -667,8 +727,18 @@ class Analysis {
     private readonly objectName: string | undefined,
     private readonly sql = "",
     structural = false,
+    options: AnalysisOptions = {},
   ) {
     this.structural = structural;
+    this.tableColumns = options.tableColumns;
+    this.unverifiableQualified = options.unverifiableQualified === true;
+    this.unfiltered = options.unfiltered === true;
+    this.filterColumns = new Set(
+      (policy?.objectRules?.rowFilters ?? []).map((rf) => {
+        const field = rf.field.trim();
+        return asciiLower(stripChars(field.slice(field.lastIndexOf(".") + 1), '"`[] '));
+      }),
+    );
     if (!structural && policy === undefined) {
       throw new Error("a policy is required unless the analysis is structural");
     }
@@ -764,6 +834,14 @@ class Analysis {
       }
     }
 
+    if (
+      this.unfiltered &&
+      this.filterColumns.size > 0 &&
+      !this.structural &&
+      (scope.refs.length > 1 || clause.derived.length > 0)
+    ) {
+      throw new Unsupported(UNFILTERED_JOIN_CONSTRUCT);
+    }
     for (const ref of scope.refs) {
       if (!ref.derived && ref.table !== null && this.policy !== undefined) {
         const access = validateAccess(ref.table, this.policy);
@@ -1020,6 +1098,7 @@ class Analysis {
         names: alias ? new Set([alias.fold]) : new Set(),
         derived: true,
         path: [],
+        columns: this.derivedOutputs(start + 1, close),
       });
       return i;
     }
@@ -1052,7 +1131,7 @@ class Analysis {
     const path = parts.flatMap((p) =>
       (p.kind === "qident" ? p.text.split(".") : [p.text]).map(asciiLower),
     );
-    clause.scope.add({ table: leaf, names, derived: false, path });
+    clause.scope.add({ table: leaf, names, derived: false, path, columns: this.knownColumns(path) });
     if (!this.tables.has(start)) {
       this.tables.set(start, {
         start: tok.pos,
@@ -1256,10 +1335,97 @@ class Analysis {
       const ref = scope.byName.get(qualifier);
       if (ref === undefined) throw new Unsupported("unresolved qualifier");
       this.checkAttribute(lastPart);
+      // The field rules first, so a hidden or masked column is refused for that reason;
+      // then whether the name is a column at all.
       this.checkColumn(ref, lastPart.text);
+      this.checkIsColumn(ref, lastPart);
       ends.add(j);
       i = j + 1;
     }
+  }
+
+  /**
+   * The caller's column list for a base table, or the empty set when the map has none for
+   * it (the shield refuses such a query; refusing here as well is closed).
+   */
+  private knownColumns(path: readonly string[]): ReadonlySet<string> | null {
+    if (this.tableColumns === undefined) return null;
+    const matches = [...this.tableColumns.keys()].filter((key) => sameObject(key, path));
+    if (matches.length === 0) return new Set();
+    const longest = Math.max(...matches.map(nameParts));
+    const best = matches.filter((key) => nameParts(key) === longest);
+    if (best.length !== 1) return new Set();
+    return new Set(this.tableColumns.get(best[0]!)!);
+  }
+
+  /**
+   * The output names of the derived table whose SELECT spans [start, end).
+   *
+   * An entry's alias, or the last part of a plain column; `*` and `t.*` add the columns of
+   * the tables they expand. Anything else -- an unaliased expression -- contributes no
+   * name, so a qualified reference to it is refused: closed, at the cost of rejecting
+   * `s.count` over `SELECT count(*) FROM t`.
+   */
+  private derivedOutputs(start: number, end: number): ReadonlySet<string> | null {
+    if (this.tableColumns === undefined) return null;
+    const toks = this.toks;
+    let fromAt: number | undefined;
+    let depth = 0;
+    for (let idx = start + 1; idx < end; idx++) {
+      const tok = toks[idx]!;
+      if (tok.isPunct("(")) {
+        depth += 1;
+      } else if (tok.isPunct(")")) {
+        depth -= 1;
+      } else if (depth === 0 && tok.isWord("FROM") && !this.isDistinctFrom(idx, start)) {
+        fromAt = idx;
+        break;
+      }
+    }
+    const listEnd = fromAt ?? end;
+    const names = new Set<string>();
+    let base: Array<ReadonlySet<string>> = [];
+    if (fromAt !== undefined) {
+      const inner = this.parseFrom(fromAt + 1, this.tailStart(fromAt + 1, end));
+      base = inner.scope.refs.map((r) => r.columns ?? new Set<string>());
+    }
+    for (const [a, b] of this.entries(start + 1, listEnd)) {
+      if (toks[b - 1]!.isPunct("*")) {
+        for (const cols of base) for (const c of cols) names.add(c);
+        continue;
+      }
+      const [exprEnd, alias] = this.entryAlias(a, b);
+      if (alias !== undefined) {
+        names.add(alias.text);
+      } else if (this.isPlainColumn(a, exprEnd, undefined)) {
+        names.add(toks[exprEnd - 1]!.text);
+      }
+    }
+    return names;
+  }
+
+  /**
+   * Refuse `t.name` unless `name` is a column of `t`.
+   *
+   * The allow-list form of {@link checkAttribute}: instead of naming the functions
+   * attribute notation can reach -- a list no one can complete, since a deployment may
+   * define its own -- accept only the names the table is known to hold. An unquoted name
+   * matches ASCII case-insensitively; a quoted one exactly.
+   */
+  private checkIsColumn(ref: Ref, leaf: Tok): void {
+    if (this.structural) return;
+    if (ref.columns === null) {
+      if (this.unverifiableQualified) throw new Unsupported(UNVERIFIABLE_QUALIFIED_CONSTRUCT);
+      return;
+    }
+    let ok: boolean;
+    if (leaf.kind === "word") {
+      const folded = asciiLower(leaf.text);
+      ok = [...ref.columns].some((c) => asciiLower(c) === folded);
+    } else {
+      ok = ref.columns.has(leaf.text);
+    }
+    if (!ok) throw new Unsupported(NOT_A_COLUMN_CONSTRUCT);
   }
 
   /**
@@ -1618,6 +1784,7 @@ class Analysis {
         continue;
       }
       const [exprEnd, alias] = this.entryAlias(a, b);
+      this.checkFilterOutput(a, exprEnd, alias);
       if (this.isPlainColumn(a, exprEnd, alias)) {
         this.plain = true;
         try {
@@ -1635,6 +1802,19 @@ class Analysis {
       }
       this.walk(a, exprEnd, scope);
     }
+  }
+
+  /**
+   * Refuse an output named like a row-filter column unless it is that column.
+   *
+   * Checked whatever the mode: under the shield the filter has already run in the
+   * database and the forged key changes nothing, but a rule that holds everywhere is one
+   * the three SDKs cannot disagree about.
+   */
+  private checkFilterOutput(a: number, exprEnd: number, alias: Tok | undefined): void {
+    if (this.structural || alias === undefined || this.filterColumns.size === 0) return;
+    if (!this.filterColumns.has(asciiLower(alias.text))) return;
+    if (!this.isPlainColumn(a, exprEnd, alias)) throw new Unsupported(FORGED_FILTER_CONSTRUCT);
   }
 
   /** The table of a select-list entry that is exactly `t.*`, else undefined. */
@@ -1725,6 +1905,12 @@ export function sameObject(objectName: string, path: readonly string[]): boolean
  * other than the recognised ones (such as Oracle's `q'[...]'`), triple-quoted
  * literals, identifiers with a non-ASCII character and identifiers that start with
  * a digit.
+ *
+ * With `tableColumns` (validated by `normalizeTableColumns`), a qualified reference
+ * `t.name` is accepted only when `name` is a column of `t`: PostgreSQL reads any other
+ * name as a function applied to the whole row. `unfiltered` says the query reaches the
+ * database with no row filter applied (post-only), so a join or derived table under a row
+ * filter is refused.
  */
 /**
  * Every base table a query names, located by source offset.
@@ -1764,7 +1950,12 @@ export function findBaseTables(query: string): TableSpan[] {
 export function validateQueryReferences(
   query: string,
   policy: EffectivePolicy,
-  options: { objectName?: string } = {},
+  options: {
+    objectName?: string;
+    tableColumns?: ReadonlyMap<string, readonly string[]>;
+    unfiltered?: boolean;
+    unverifiableQualified?: boolean;
+  } = {},
 ): AccessResult {
   // A caller whose policy resolver returned nothing must not be told "allowed": this
   // function exists to deny, so it cannot treat the absence of rules as the absence of
@@ -1785,7 +1976,11 @@ export function validateQueryReferences(
       const key = tokensKey(toks);
       if (seen.has(key)) continue;
       seen.add(key);
-      result = new Analysis(toks, policy, options.objectName).run();
+      result = new Analysis(toks, policy, options.objectName, "", false, {
+        tableColumns: options.tableColumns,
+        unfiltered: options.unfiltered,
+        unverifiableQualified: options.unverifiableQualified,
+      }).run();
     } catch (error) {
       if (error instanceof Unsupported) {
         return { allowed: false, reason: UNSUPPORTED_REASON_PREFIX + error.construct };

@@ -4,6 +4,54 @@ All notable changes to TOLAP are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.2.3 — 2026-12-23
+
+A security release for the SQL pre-execution check and the column shield. Upgrade every
+wrapper that runs SQL. Applies to all three SDKs. The schema stays at **v1.0**; no policy
+changes are needed.
+
+### Security
+- With the column map, a qualified name must be a column of its table
+  (`qualified name that is not a column of its table`). PostgreSQL reads `t.name` as
+  `name(t)` when `t` has no column `name`, so attribute notation reached functions over the
+  whole shielded row. The shield passes a `hash`-masked column through for the
+  post-execution pipeline (its salt is not written into SQL), so `SELECT t.concat FROM
+  patients t` returned it in clear; when the dialect was omitted or not the engine's
+  (`ansi`, `trino` against PostgreSQL) no mask is written into SQL, and every masked column
+  came back in clear. This replaces the name list of row functions with an allow-list of
+  columns, so a deployment's own row function is covered too. Present in 1.2.2 and earlier.
+- Without the column map (`allow_unshielded`, post-only), a qualified name on a
+  PostgreSQL-compatible dialect (`postgres`, `ansi`, omitted or unrecognized) under field
+  rules is refused (`qualified name on a PostgreSQL-compatible dialect without
+  table_columns`): whether it is a column or a whole-row function cannot be known. Present
+  in 1.2.2 and earlier.
+- An output named like a row-filter column must be that column
+  (`output named like a row-filter column`). In post-only mode the query reaches the
+  database unfiltered and the post-execution pipeline filters on the output key, so
+  `'open' AS region` returned rows the filter excludes. Present in 1.2.2 and earlier.
+- Post-only mode refuses a join or derived table under a row filter
+  (`join under a row filter the query does not apply`): the filter is checked on one
+  table's column, and a join paired that row with another table's values.
+
+### Changed
+- Unshielded queries on a PostgreSQL-compatible dialect under field rules can no longer use
+  qualified names, so joins on that path need the column map. MySQL, Trino and SQL Server
+  are unaffected.
+
+### Fixed
+- TypeScript: under `allowedFields`, a column position (`ORDER BY 1`, `GROUP BY 1`) and a
+  numeric select-list entry are checked as Python and .NET check them. TypeScript discarded
+  any digit-led name in every clause, so it allowed queries the other two SDKs refused.
+  Found by the cross-SDK parity gate.
+
+### Testing
+- An exhaustive SQL leak corpus, generated from each engine's own catalog and crossed with
+  every protected column, mask type, policy spelling, enforcement mode and dialect setting
+  (~80,000 probes, `fixtures/sql-exhaustive-leak/`), runs in the Python, TypeScript and .NET
+  SDKs against live PostgreSQL 16/17 and MySQL 8.4/9.6. It asserts outcomes: no hidden or
+  masked value in clear, no excluded row, no hidden-table value, no side-channel marker.
+  `tools/sql-leak-parity.py` fails CI when the SDKs make a different decision on any probe.
+
 ## 1.2.2 — 2026-12-16
 
 A security release for the SQL pre-execution check, and the column shield that closes the
