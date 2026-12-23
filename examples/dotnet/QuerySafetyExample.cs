@@ -79,6 +79,18 @@ public static class QuerySafetyExample
     /// columns and two <c>name</c> columns, one per table, so a rule that ignores the qualifier
     /// reads the wrong one.
     /// </summary>
+    /// <summary>
+    /// Each table's columns, as a deployment would read them from information_schema.columns.
+    /// The SQL path shields every table with them, and a qualified name must be one of them.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> TableColumns =
+        new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["patients"] = new[] { "id", "name", "email", "region", "ssn" },
+            ["encounters"] = new[] { "id", "patient_id", "code", "name", "region" },
+            ["billing_internal"] = new[] { "patient_id", "amount" },
+        };
+
     public static List<Dictionary<string, object?>> JoinRows() =>
     [
         new()
@@ -196,9 +208,7 @@ public static class QuerySafetyExample
         {
             await Wrapper().ExecuteSqlWithEnforcementAsync(
                 context, new PreExecuteArgs("query_patients"), sql, Source,
-            // This example demonstrates the pre-execution checks and modes, so it runs
-            // unshielded; see the shield section of docs/implementation-guide-dotnet.md.
-            allowUnshielded: true);
+                tableColumns: TableColumns);
         }
         catch (UnauthorizedAccessException denied)
         {
