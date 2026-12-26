@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { SecureMcpToolWrapper } from "../src/wrapper.js";
 import { EnforcementMode } from "../src/types.js";
 import {
@@ -62,9 +62,14 @@ describe("SecureMcpToolWrapper", () => {
 
   describe("disabled mode", () => {
     it("should execute without enforcement in disabled mode", async () => {
+      // Disabled mode warns at construction (threat-model R-6). Capture it so
+      // the test asserts the warning instead of printing it into the CI log.
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const wrapper = new SecureMcpToolWrapper({
         mode: EnforcementMode.Disabled,
       });
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
       wrapper.registerTool(createEchoTool());
 
       const result = await wrapper.executeTool({
